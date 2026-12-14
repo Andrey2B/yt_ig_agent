@@ -61,6 +61,7 @@ def main() -> int:
     ap.add_argument("--query", help="Поисковый запрос для YouTube (по умолчанию: имя + слово интервью)")
     ap.add_argument("--ig", help="Instagram username без @ (если не указан — ищется автоматически по имени)")
     ap.add_argument("--no-ig", action="store_true", help="Не искать и не собирать Instagram")
+    ap.add_argument("--no-yt", action="store_true", help="Не собирать YouTube (только Instagram)")
     ap.add_argument("--ig-url", help="Ссылка на Instagram-профиль")
     ap.add_argument("--yt", help="Поисковый запрос YouTube (переопределяет --query)")
     ap.add_argument("--yt-url", help="Ссылка на конкретное видео/канал YouTube")
@@ -100,7 +101,7 @@ def main() -> int:
         full_query = args.query or "демо-прогон фильтра"
     else:
         yt_items: list = []
-        if args.yt_url or args.yt_file or (not args.import_ig):
+        if not args.no_yt:
             print(f"▶ YouTube: сбор по запросу «{full_query}»")
             manual_t = Path(args.yt_file).read_text(encoding="utf-8") if args.yt_file else None
             yt_items, yt_frags = yt_mod.collect_youtube(
