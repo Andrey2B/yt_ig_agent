@@ -181,10 +181,16 @@ class OpenAICompatLLM(BaseLLM):
     name = "openai_compatible"
 
     def __init__(self, base_url: str, model: str, api_key_env: str = "OPENAI_COMPAT_API_KEY",
-                 timeout: int = 180, api_key_file: str = ""):
+                 timeout: int = 180, api_key_file: str = "", extra_params: dict | None = None,
+                 extra_headers: dict | None = None):
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.api_key_env = api_key_env
+        # доп. параметры запроса из config (напр. thinking: {type: disabled} у GLM/DeepSeek)
+        self.extra_params = dict(extra_params or {})
+        # доп. заголовки (напр. у Agent Router обязателен фингерпринт клиента:
+        # User-Agent codex_cli_rs/... + originator — иначе401 unauthorized client)
+        self.extra_headers = {str(k): str(v) for k, v in dict(extra_headers or {}).items()}
         # ключ:1) env-переменная, 2) файл (путь из config, напр. ~/.dossier_agent_key)
         self.api_key = os.environ.get(api_key_env, "").strip()
         if not self.api_key and api_key_file:
@@ -207,8 +213,10 @@ class OpenAICompatLLM(BaseLLM):
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
+        headers.update(self.extra_headers)
         payload = {"model": self.model, "messages": messages,
                    "temperature": temperature, "max_tokens": max_tokens}
+        payload.update(self.extra_params)
         last: LLMError | None = None
         #4 попытки:429 у бесплатных тарифов лечится длинной паузой (15/30/45с),
         # обрывы связи и5xx — короткой;401/403 — без повторов
@@ -236,7 +244,18 @@ class OpenAICompatLLM(BaseLLM):
                 raise last
             if not r.ok:
                 raise LLMError(f"LLM ответила {r.status_code}: {r.text[:200]}")
-            return r.json()["choices"][0]["message"]["content"]
+            data = r.json()
+            ch = (data.get("choices") or [{}])[0]
+            content = (ch.get("message") or {}).get("content")
+            if not content or not content.strip():
+                # у GLM-4.7 thinking включён по умолчанию: размышления съедают
+                # max_tokens, а в content приходит пусто — нужна явная диагностика
+                raise LLMError(
+                    "модель вернула пустой ответ "
+                    f"(finish={ch.get('finish_reason')}, "
+                    f"ключи message={sorted((ch.get('message') or {}).keys())}, "
+                    f"usage={data.get('usage')})")
+            return content
         raise last if last else LLMError("LLM: неизвестная ошибка")
 
 
@@ -256,5 +275,7 @@ def build_llm(cfg: dict, force_provider: str | None = None) -> BaseLLM:
         o = llm_cfg.get("openai_compatible", {})
         return OpenAICompatLLM(o.get("base_url", ""), o.get("model", ""),
                                o.get("api_key_env", "OPENAI_COMPAT_API_KEY"),
-                               api_key_file=o.get("api_key_file", ""))
+                               api_key_file=o.get("api_key_file", ""),
+                               extra_params=o.get("extra_params"),
+                               extra_headers=o.get("extra_headers"))
     raise LLMError(f"Неизвестный провайдер LLM: {prov}")

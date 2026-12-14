@@ -189,7 +189,7 @@ def _is_dead(e: Exception) -> bool:
     return any(k in t for k in (
         "Connection", "refused", "недоступна", "timed out", "Timeout",
         "Не удалось достучаться", "429", "1305", "overloaded",
-        "LLM ответила5", "LLM ответила4"))
+        "LLM ответила5", "LLM ответила4", "пустой ответ"))
 
 
 def _ask_llm(llm: BaseLLM, batch: list[Fragment], split_retry: bool,
@@ -206,7 +206,7 @@ def _ask_llm(llm: BaseLLM, batch: list[Fragment], split_retry: bool,
         data = llm.chat_json(
             [{"role": "system", "content": SYSTEM_PROMPT},
              {"role": "user", "content": build_user_prompt(payload)}],
-            temperature=0.1, max_tokens=200 + 120 * len(batch),
+            temperature=0.1, max_tokens=max(2000, 250 * len(batch)),
         )
         return _match(batch, data)
     except (LLMError, Exception) as e:  # noqa: BLE001
