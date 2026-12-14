@@ -64,6 +64,19 @@ jobs:
           python -c "import yaml; c=yaml.safe_load(open('config.yaml')); o=c['llm'].get('openai_compatible', {});
           print('provider:', c['llm'].get('provider'), '| base:', o.get('base_url'), '| model:', o.get('model'))"
 
+      - name: YouTube cookies из секрета (поиск + субтитры без капчи)
+        env:
+          YT_COOKIES_TXT: ${{ secrets.YT_COOKIES }}
+        run: |
+          if [ -n "$YT_COOKIES_TXT" ]; then
+            printf '%s\n' "$YT_COOKIES_TXT" > data/cookies_yt.txt
+            echo "YT_COOKIES=data/cookies_yt.txt" >> "$GITHUB_ENV"
+            echo "YouTube cookies подключены: data/cookies_yt.txt"
+          else
+            echo "Секрета YT_COOKIES нет — YouTube может отдать капчу:"
+            echo "поиск вернёт мало видео, субтитры не скачают (1 видео / 0 субтитров)."
+          fi
+
       - name: Сбор постов Instagram
         run: >-
           python collect_ig.py
