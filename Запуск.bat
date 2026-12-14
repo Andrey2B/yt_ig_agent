@@ -24,20 +24,22 @@ findstr /b /c:"# person:" "%IGF%.tmp" >nul 2>nul
 if errorlevel 1 goto :nonet
 move /y "%IGF%.tmp" "%IGF%" >nul
 echo Свежие посты Instagram из облака загружены.
-goto :gotfile
-rem --- ключ LLM: спрашиваем один раз, сохраняем вне папки проекта ---
-if defined DEEPSEEK_API_KEY goto :keyok
-if exist "%USERPROFILE%\.dossier_agent_key" goto :keyok
-echo.
-set /p OKEY="Вставь ключ DeepSeek (platform.deepseek.com, API Keys; Enter = пока без LLM): "
-if not defined OKEY goto :keyok
->"%USERPROFILE%\.dossier_agent_key" echo %OKEY%
-echo Ключ сохранён: %USERPROFILE%\.dossier_agent_key - больше не спрошу.
-:keyok
+goto :keycheck
 
 :nonet
 del /q "%IGF%.tmp" >nul 2>nul
 echo Облако недоступно - использую локальный файл постов, если он есть.
+
+:keycheck
+rem --- ключ LLM: спрашиваем один раз, сохраняем вне папки проекта ---
+if defined ZAI_API_KEY goto :keyok
+if exist "%USERPROFILE%\.dossier_agent_zai.key" goto :keyok
+echo.
+set /p OKEY="Вставь ключ Z.AI (z.ai, API Keys; Enter = пока без LLM): "
+if not defined OKEY goto :keyok
+>"%USERPROFILE%\.dossier_agent_zai.key" echo %OKEY%
+echo Ключ сохранён: %USERPROFILE%\.dossier_agent_zai.key - больше не спрошу.
+:keyok
 
 :gotfile
 echo ============================================================

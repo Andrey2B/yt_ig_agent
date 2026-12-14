@@ -209,13 +209,18 @@ def _try_llm(cfg: dict, provider: str | None):
     except LLMError as e:
         print(f"  ! {e}")
         return None
-    # пинг
+    # пинг: жёсткая ошибка (ключ/запрос) = нет смысла продолжать;
+    # временная (429/5xx/обрыв) — идём в основной прогон, там будут повторы
     try:
         llm.chat([{"role": "user", "content": "ping"}], max_tokens=10)
         return llm
     except Exception as e:  # noqa: BLE001
-        print(f"  ! LLM не отвечает: {e}")
-        return None
+        msg = str(e)
+        if any(k in msg for k in ("401", "403", "отказала", "400")):
+            print(f"  ! LLM отклонила ключ или запрос: {e}")
+            return None
+        print(f"  ! Пинг не прошёл ({msg[:90]}) — попробую в основном проходе")
+        return llm
 
 
 if __name__ == "__main__":

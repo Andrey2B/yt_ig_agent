@@ -207,22 +207,37 @@ class OpenAICompatLLM(BaseLLM):
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
-        try:
-            r = requests.post(
-                f"{self.base_url}/chat/completions",
-                headers=headers,
-                json={"model": self.model, "messages": messages,
-                      "temperature": temperature, "max_tokens": max_tokens},
-                timeout=self.timeout,
-            )
-        except requests.RequestException as e:
-            raise LLMError(f"Не удалось достучаться до {self.base_url}: {e}") from e
-        if r.status_code in (401, 403):
-            raise LLMError(f"LLM отказала {r.status_code}: ключ {self.api_key_env} "
-                           f"не принят на {self.base_url} — проверьте ключ и название модели")
-        if not r.ok:
-            raise LLMError(f"LLM ответила {r.status_code}: {r.text[:200]}")
-        return r.json()["choices"][0]["message"]["content"]
+        payload = {"model": self.model, "messages": messages,
+                   "temperature": temperature, "max_tokens": max_tokens}
+        last: LLMError | None = None
+        #4 попытки:429 у бесплатных тарифов лечится длинной паузой (15/30/45с),
+        # обрывы связи и5xx — короткой;401/403 — без повторов
+        for attempt in range(4):
+            try:
+                r = requests.post(
+                    f"{self.base_url}/chat/completions",
+                    headers=headers, json=payload, timeout=self.timeout,
+                )
+            except requests.RequestException as e:
+                last = LLMError(f"Не удалось достучаться до {self.base_url}: {e}")
+                if attempt < 3:
+                    time.sleep(2 * (attempt + 1))
+                    continue
+                raise last from e
+            if r.status_code in (401, 403):
+                raise LLMError(f"LLM отказала {r.status_code}: ключ {self.api_key_env} "
+                               f"не принят на {self.base_url} — проверьте ключ и название модели")
+            if r.status_code == 429 or r.status_code >= 500:
+                last = LLMError(f"LLM ответила {r.status_code}: {r.text[:200]}")
+                if attempt < 3:
+                    time.sleep(15 * (attempt + 1) if r.status_code == 429
+                              else 3 * (attempt + 1))
+                    continue
+                raise last
+            if not r.ok:
+                raise LLMError(f"LLM ответила {r.status_code}: {r.text[:200]}")
+            return r.json()["choices"][0]["message"]["content"]
+        raise last if last else LLMError("LLM: неизвестная ошибка")
 
 
 def build_llm(cfg: dict, force_provider: str | None = None) -> BaseLLM:

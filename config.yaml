@@ -4,21 +4,23 @@
 llm:
   # Модель оценки: ЛЮБАЯ OpenAI-совместимая (облачная) | ollama (локальная) | gigachat.
   # Ключ ТОЛЬКО в env или в файле (никогда в этом файле конфига).
-  # По умолчанию — DeepSeek: сайт и API открываются из РФ (проверено),
-  # регистрация по email, новым аккаунтам — грант 5 млн токенов на 30 дней,
-  # карта не нужна. Проще всего — вставить ключ, когда Запуск.bat спросит
-  # при первом запуске (сохранится в ~/.dossier_agent_key, вне папки проекта).
-  # Либо вручную: setx DEEPSEEK_API_KEY "ключ" + перезапуск консоли.
+  # По умолчанию — Z.AI (Zhipu): модели GLM бесплатны навсегда, без карты,
+  # сайт и API открываются из РФ (проверено). Регистрация по email:
+  #   z.ai → Sign up → API Keys → создать Standard API key (не Coding Plan).
+  # Проще всего — вставить ключ, когда Запуск.bat спросит при первом запуске
+  # (сохранится в ~/.dossier_agent_zai.key, вне папки проекта, на GitHub
+  # не попадёт). Либо: setx ZAI_API_KEY "ключ" + перезапуск консоли.
   provider: openai_compatible
   openai_compatible:
-    base_url: "https://api.deepseek.com/v1"
-    model: "deepseek-flash"
-    api_key_env: DEEPSEEK_API_KEY
-    api_key_file: "~/.dossier_agent_key"
-    # БЕСПЛАТНО НАВСЕГДА и без карты — Z.AI (Zhipu): z.ai → регистрация по
-    # email → API Keys → Standard key. Один запрос за раз (для нас хватит).
-    #   base_url: "https://api.z.ai/api/paas/v4"    model: "glm-4.7-flash"
-    #   api_key_env: ZAI_API_KEY
+    base_url: "https://api.z.ai/api/paas/v4"
+    model: "glm-4.7-flash"
+    api_key_env: ZAI_API_KEY
+    api_key_file: "~/.dossier_agent_zai.key"
+    # Бесплатный тариф Z.AI: один запрос за раз — нашему батчу хватает.
+    # Запасной — DeepSeek (из РФ открывается, но API платный: баланс
+    #   пополняется только иностранной картой):
+    #   base_url: "https://api.deepseek.com/v1"    model: "deepseek-flash"
+    #   api_key_env: DEEPSEEK_API_KEY
     # Groq (бесплатно): console.groq.com → GROQ_API_KEY (из РФ может быть
     #   недоступен) base_url: "https://api.groq.com/openai/v1"
     #   model: "llama-3.3-70b-versatile"
@@ -41,6 +43,7 @@ filter:
   min_chars: 12                     # чисто технический порог: пустые/«😂😂» не шлём в модель
   batch_size: 8                     # сколько фрагментов в одном запросе к LLM (llama3.1 8b: 4–6, если тормозит)
   split_retry: true                 # батч упал → переспросить модель половинками, прежде чем фолбэк
+  pause_between_batches: 2          # секунды между батчами: бережём бесплатный тариф (429)
   allow_rules_fallback: true        # false = при недоступной LLM честно падать с ошибкой
   keep_shum_examples: 40            # сколько отсеянного сохранять для аудита
 

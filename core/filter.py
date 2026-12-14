@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import re
+import time
 
 from .llm import BaseLLM, LLMError
 from .models import Fragment, Score
@@ -182,9 +183,13 @@ def _repair(llm: BaseLLM, f: Fragment, sc: "Score", conflict: str,
 
 
 def _is_dead(e: Exception) -> bool:
-    """Модель не отвечает вообще (нет процесса/сети) — дробить батч бессмысленно."""
+    """Модель не отвечает (сеть/429/5xx) — дробить батч бессмысленно: каждый
+    дочерний запрос упёрся бы в ту же ошибку и только умножил время ожидания."""
     t = str(e)
-    return any(k in t for k in ("Connection", "refused", "недоступна", "timed out", "Timeout"))
+    return any(k in t for k in (
+        "Connection", "refused", "недоступна", "timed out", "Timeout",
+        "Не удалось достучаться", "429", "1305", "overloaded",
+        "LLM ответила5", "LLM ответила4"))
 
 
 def _ask_llm(llm: BaseLLM, batch: list[Fragment], split_retry: bool,
@@ -252,7 +257,10 @@ def filter_fragments(fragments: list[Fragment], cfg: dict, llm: BaseLLM | None,
         n_fallback = 0
         n_repaired = 0
         total = len(candidates)
+        pause = float(fcfg.get("pause_between_batches", 0))
         for i in range(0, total, batch_size):
+            if i and pause > 0:
+                time.sleep(pause)
             if i and i % (batch_size * 5) == 0:
                 print(f"  … оценено {i} из {total} фрагментов")
             batch = candidates[i:i + batch_size]
@@ -260,7 +268,8 @@ def filter_fragments(fragments: list[Fragment], cfg: dict, llm: BaseLLM | None,
                            raise_on_fail=not allow_rules_fallback)
             for f in batch:
                 item = got.get(f.id)
-                if item is None and split_retry and len(batch) > 1:
+                # got пуст = батч целиком упал: переспрашивать по одному бессмысленно
+                if item is None and split_retry and len(batch) > 1 and got:
                     # модель ответила, но про этот фрагмент — ничего: переспрашиваем по одному
                     item = _ask_llm(llm, [f], False, f"фрагмент {f.id}",
                                     raise_on_fail=not allow_rules_fallback).get(f.id)
