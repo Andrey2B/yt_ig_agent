@@ -26,10 +26,10 @@ move /y "%IGF%.tmp" "%IGF%" >nul
 echo Свежие посты Instagram из облака загружены.
 goto :gotfile
 rem --- ключ LLM: спрашиваем один раз, сохраняем вне папки проекта ---
-if defined OPENROUTER_API_KEY goto :keyok
+if defined DEEPSEEK_API_KEY goto :keyok
 if exist "%USERPROFILE%\.dossier_agent_key" goto :keyok
 echo.
-set /p OKEY="Вставь ключ OpenRouter (openrouter.ai, Keys; Enter = пока без LLM): "
+set /p OKEY="Вставь ключ DeepSeek (platform.deepseek.com, API Keys; Enter = пока без LLM): "
 if not defined OKEY goto :keyok
 >"%USERPROFILE%\.dossier_agent_key" echo %OKEY%
 echo Ключ сохранён: %USERPROFILE%\.dossier_agent_key - больше не спрошу.
