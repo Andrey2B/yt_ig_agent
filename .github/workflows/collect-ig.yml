@@ -50,5 +50,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ig_posts
-          path: data/ig_posts.txt
+          path: |
+            data/ig_posts.txt
+            data/serp_dump/
           if-no-files-found: warn
