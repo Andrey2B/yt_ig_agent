@@ -1,0 +1,101 @@
+name: dossier
+
+# Полный прогон в облаке: посты Instagram + YouTube + LLM-оценка → data/out/last/
+# Ручной запуск: вкладка Actions → dossier → Run workflow (ФИО + ник).
+# Из локальной папки: Запуск.bat (спрашивает имя и шлёт запрос сюда сам).
+#
+# LLM выбирается автоматически (см. cloud_config.py):
+#   секрет AGENTROUTER_API_KEY → секрет ZAI_API_KEY → GitHub Models (без секретов) → правила.
+
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: "ФИО человека"
+        required: true
+        default: "Илья Варламов"
+      ig:
+        description: "Instagram-ник без @ (пусто = автопоиск)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dossier-run
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Установка зависимостей
+        run: pip install -r requirements.txt
+
+      - name: Проба GitHub Models (бесплатный LLM, без секретов)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          code=$(curl -s -o /tmp/gm.json -w "%{http_code}" --max-time 30 -X POST \
+            https://models.github.ai/v1/chat/completions \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '{"model":"openai/gpt-4o-mini","messages":[{"role":"user","content":"1+1"}],"max_tokens":5}')
+          echo "GitHub Models: HTTP $code $(head -c 200 /tmp/gm.json)"
+          if [ "$code" = "200" ]; then echo "GH_MODELS_OK=1" >> "$GITHUB_ENV"; fi
+
+      - name: Выбор LLM (пишет config.yaml)
+        run: python cloud_config.py
+
+      - name: Сбор постов Instagram
+        run: >-
+          python collect_ig.py
+          --name "${{ github.event.inputs.name || 'Илья Варламов' }}"
+          --user "${{ github.event.inputs.ig || '' }}"
+
+      - name: Досье (YouTube + посты + LLM)
+        env:
+          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+          AGENTROUTER_API_KEY: ${{ secrets.AGENTROUTER_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          IG_ARG=""
+          if [ -n "${{ github.event.inputs.ig || '' }}" ]; then IG_ARG="--ig ${{ github.event.inputs.ig }}"; fi
+          python main.py --name "${{ github.event.inputs.name || 'Илья Варламов' }}" \
+            $IG_ARG --import-ig data/ig_posts.txt --out data/out/last
+
+      - name: Коммит досье в репозиторий
+        if: always()
+        run: |
+          git config user.name "dossier-bot"
+          git config user.email "dossier-bot@users.noreply.github.com"
+          git add data/out/last data/ig_posts.txt
+          if git diff --cached --quiet; then
+            echo "Изменений для коммита нет"
+          else
+            git commit -m "dossier: ${{ github.event.inputs.name || 'Илья Варламов' }} ($(date -u '+%F %R'))"
+            for i in 1 2 3; do
+              git push && break
+              echo "push отклонён, пробую подтянуть изменения ($i)"
+              git pull --rebase origin main && sleep 3
+            done
+          fi
+
+      - name: Выгрузка артефактом
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dossier
+          path: |
+            data/out/last/
+            data/ig_posts.txt
+          if-no-files-found: warn
