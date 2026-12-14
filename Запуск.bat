@@ -16,6 +16,21 @@ if not "%~1"=="" (
     goto :done
 )
 
+rem --- свежие посты Instagram из облака (GitHub), если репозиторий открыт ---
+set "IGF=data\ig_posts.txt"
+if not exist "%SystemRoot%\System32\curl.exe" goto :no_net
+if not exist "data" mkdir data
+curl -sL --max-time 20 -o "%IGF%.tmp" "https://raw.githubusercontent.com/Andrey2B/yt_ig_agent/main/data/ig_posts.txt"
+findstr /b /c:"# person:" "%IGF%.tmp" >nul 2>nul
+if errorlevel 1 goto :no_net
+move /y "%IGF%.tmp" "%IGF%" >nul
+echo  Свежие посты Instagram из облака загружены.
+goto :got_file
+:no_net
+del /q "%IGF%.tmp" >nul 2>nul
+echo  Облако недоступно - использую локальный файл постов (если есть).
+:got_file
+
 echo ============================================================
 echo  Dossier Agent - сбор досье из открытых источников
 echo ============================================================
@@ -26,8 +41,8 @@ set "IGUSER="
 set /p IGUSER="  Instagram-ник без @ [Enter = автопоиск по ФИО]: "
 echo.
 
-if exist "data\ig_posts.txt" (
-    echo  Найден data\ig_posts.txt - подключу, если он от этого человека.
+if exist "%IGF%" (
+    echo  Подключаю посты Instagram из data\ig_posts.txt.
     if defined IGUSER (
         python main.py --name "%PERSON%" --ig "%IGUSER%" --import-ig data/ig_posts.txt
     ) else (
