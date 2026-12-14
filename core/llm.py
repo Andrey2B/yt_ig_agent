@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import time
+from pathlib import Path
 from typing import Any
 
 import requests
@@ -180,17 +181,27 @@ class OpenAICompatLLM(BaseLLM):
     name = "openai_compatible"
 
     def __init__(self, base_url: str, model: str, api_key_env: str = "OPENAI_COMPAT_API_KEY",
-                 timeout: int = 180):
+                 timeout: int = 180, api_key_file: str = ""):
         self.base_url = base_url.rstrip("/")
         self.model = model
         self.api_key_env = api_key_env
-        self.api_key = os.environ.get(api_key_env, "")
+        # ключ:1) env-переменная, 2) файл (путь из config, напр. ~/.dossier_agent_key)
+        self.api_key = os.environ.get(api_key_env, "").strip()
+        if not self.api_key and api_key_file:
+            try:
+                for line in Path(api_key_file).expanduser().read_text(encoding="utf-8").splitlines():
+                    line = line.strip()
+                    if line and not line.startswith("#"):
+                        self.api_key = line
+                        break
+            except OSError:
+                pass
         self.timeout = timeout
         # удалённый эндпоинт без ключа — ошибка сразу с подсказкой
         if not self.api_key and "localhost" not in self.base_url and "127.0.0.1" not in self.base_url:
             raise LLMError(
-                f"Не задан env {api_key_env} для {self.base_url} "
-                f"(получите ключ и выполните set {api_key_env}=... перед запуском)")
+                f"Не задан ключ: env {api_key_env} или файл {api_key_file} "
+                f"(для {self.base_url}) — вставьте ключ при запуске Запуск.bat")
 
     def chat(self, messages, temperature=0.1, max_tokens=1200) -> str:
         headers = {"Content-Type": "application/json"}
@@ -229,5 +240,6 @@ def build_llm(cfg: dict, force_provider: str | None = None) -> BaseLLM:
     if prov == "openai_compatible":
         o = llm_cfg.get("openai_compatible", {})
         return OpenAICompatLLM(o.get("base_url", ""), o.get("model", ""),
-                               o.get("api_key_env", "OPENAI_COMPAT_API_KEY"))
+                               o.get("api_key_env", "OPENAI_COMPAT_API_KEY"),
+                               api_key_file=o.get("api_key_file", ""))
     raise LLMError(f"Неизвестный провайдер LLM: {prov}")

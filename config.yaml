@@ -3,22 +3,28 @@
 
 llm:
   # Модель оценки: ЛЮБАЯ OpenAI-совместимая (облачная) | ollama (локальная) | gigachat.
-  # Облачные пресеты — ключ только в env, никогда в этом файле:
-  #
-  #   Google Gemini (рекомендую: бесплатный ключ, без карты — aistudio.google.com
-  #                  → "Get API key"; setx GEMINI_API_KEY "..." и перезапуск консоли)
-  #   DeepSeek      (дёшево и сильно: api.deepseek.com → DEEPSEEK_API_KEY)
-  #   OpenRouter    (один ключ — десятки моделей: openrouter.ai → OPENROUTER_API_KEY)
-  #
+  # Ключ ТОЛЬКО в env или в файле (никогда в этом файле конфига).
+  # Работает из РФ, без карты. Открыть: openrouter.ai → Sign in with GitHub →
+  # Keys → Create Key. Проще всего — вставить ключ, когда Запуск.bat спросит
+  # при первом запуске (сохранится в ~/.dossier_agent_key, вне папки проекта).
+  # Либо вручную: setx OPENROUTER_API_KEY "ключ" + перезапуск консоли.
+  # Бесплатные модели :free — список на openrouter.ai/models → Free.
   provider: openai_compatible
   openai_compatible:
-    base_url: "https://generativelanguage.googleapis.com/v1beta/openai/"
-    model: "gemini-2.5-flash"
-    api_key_env: GEMINI_API_KEY
-    # DeepSeek:  base_url: "https://api.deepseek.com/v1"      model: "deepseek-chat"
-    #            api_key_env: DEEPSEEK_API_KEY
-    # OpenRouter: base_url: "https://openrouter.ai/api/v1"    model: "deepseek/deepseek-chat"
-    #            api_key_env: OPENROUTER_API_KEY
+    base_url: "https://openrouter.ai/api/v1"
+    model: "z-ai/glm-5.3:free"
+    api_key_env: OPENROUTER_API_KEY
+    api_key_file: "~/.dossier_agent_key"
+    # Другие бесплатные модели OpenRouter (подставьте в model):
+    #   nvidia/nemotron-3.5-super-vl:free   google/gemma-4-31b-it:free
+    #   meta/muse-ember-1.1:free
+    # Groq (бесплатно, большие лимиты): console.groq.com → GROQ_API_KEY
+    #   base_url: "https://api.groq.com/openai/v1"   model: "llama-3.3-70b-versatile"
+    # DeepSeek (дёшево, нужна международная карта): api.deepseek.com → DEEPSEEK_API_KEY
+    #   base_url: "https://api.deepseek.com/v1"      model: "deepseek-chat"
+    # Google Gemini (только если доступен в вашем регионе): GEMINI_API_KEY
+    #   base_url: "https://generativelanguage.googleapis.com/v1beta/openai/"
+    #   model: "gemini-2.5-flash"
     # Локальный Ollama: provider: ollama (раздел ниже)
   ollama:
     host: http://127.0.0.1:11434

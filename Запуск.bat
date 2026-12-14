@@ -25,6 +25,15 @@ if errorlevel 1 goto :nonet
 move /y "%IGF%.tmp" "%IGF%" >nul
 echo Свежие посты Instagram из облака загружены.
 goto :gotfile
+rem --- ключ LLM: спрашиваем один раз, сохраняем вне папки проекта ---
+if defined OPENROUTER_API_KEY goto :keyok
+if exist "%USERPROFILE%\.dossier_agent_key" goto :keyok
+echo.
+set /p OKEY="Вставь ключ OpenRouter (openrouter.ai, Keys; Enter = пока без LLM): "
+if not defined OKEY goto :keyok
+>"%USERPROFILE%\.dossier_agent_key" echo %OKEY%
+echo Ключ сохранён: %USERPROFILE%\.dossier_agent_key - больше не спрошу.
+:keyok
 
 :nonet
 del /q "%IGF%.tmp" >nul 2>nul
