@@ -54,7 +54,15 @@ jobs:
           if [ "$code" = "200" ]; then echo "GH_MODELS_OK=1" >> "$GITHUB_ENV"; fi
 
       - name: Выбор LLM (пишет config.yaml)
+        env:
+          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+          AGENTROUTER_API_KEY: ${{ secrets.AGENTROUTER_API_KEY }}
         run: python cloud_config.py
+
+      - name: Какая LLM выбрана (в журнал)
+        run: >-
+          python -c "import yaml; c=yaml.safe_load(open('config.yaml')); o=c['llm'].get('openai_compatible', {});
+          print('provider:', c['llm'].get('provider'), '| base:', o.get('base_url'), '| model:', o.get('model'))"
 
       - name: Сбор постов Instagram
         run: >-
