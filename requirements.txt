@@ -1,0 +1,7 @@
+yt-dlp>=2025.1.1
+requests>=2.31
+PyYAML>=6.0
+
+# Опционально: локальная транскрибация видео без субтитров (collect.youtube.whisper.enabled: true)
+# + ffmpeg в PATH
+# faster-whisper>=1.0.0

@@ -1,0 +1,319 @@
+"""Фильтр релевантности: LLM-режим (батчами) + откат на правила, если LLM недоступна.
+
+Правила — не «глупый» режим, а страховка: они ловят очевидный быт/рекламу
+и не дают конвейеру упасть, если Ollama не запущена.
+"""
+from __future__ import annotations
+
+import re
+
+from .llm import BaseLLM, LLMError
+from .models import Fragment, Score
+from .rubric import REPAIR_NOTE, SYSTEM_PROMPT, TOPICS, build_user_prompt
+
+# ── Эвристики для fallback-режима ────────────────────────────────────────────
+NOISE_PATTERNS = [
+    r"\b(классно|отлично|хорошо|супер|чудесно)\s+(отдохнул|провёл|провел|посидели|погуляли)",
+    r"\b(доброе утро|доброй ночи|спокойной ночи|с пятницей|с выходными|с праздником)\b",
+    r"#?(реклама|промокод|скидка\s*\d+|розыгрыш|подпишись|ссылка в шапке|link in bio)\b",
+    r"\b(кафе|ресторан|завтрак|ужин|пицца|бургер|кофе|погода|пробки|метро)\b",
+    r"\b(селфи|фоточка|фото дня|outfit|лук дня|вайб дня)\b",
+    r"^\W*(ах+а+|хах+а+|лол|ок+|да|нет|ммм+|вау+)\W*$",
+]
+TOPIC_KEYWORDS = {
+    "KINO": r"\b(кино|фильм|сериал|режисс[её]р|акт[её]р|сцен[аы]|монтаж|кадр|сюжет|премьер[аы]|оскар|канн|синема|картина)\w*",
+    "MUZYKA": r"\b(музык|песн|альбом|трек|сингл|артист|групп[аы]|концерт|звук|бит|текст песни|рэп|рок|джаз|поп|лейбл)\w*",
+    "KULTURA": r"\b(книг|роман|повесть|театр|выставк|искусств|живопис|поэзи|стих|критик|эстетик)\w*",
+    "OBSHCHESTVO": r"\b(обществ|политик|этик|город|образован|власт|закон|граждан|социум)\w*",
+    "PROFESSIYA": r"\b(професси|ремесл|карьер|работ|метод|наставник|обучени|стаж|практик)\w*",
+    "TSENNOSTI": r"\b(ценност|убежден|принцип|мировоззрен|верю|считаю|убеждён|убежден)\w*",
+}
+OPINION_MARKERS = (r"\b(считаю|думаю|по-моему|мне кажется|на мой взгляд|убежд[её]н|важно|главн\w*|"
+                   r"смысл|ошибк|урок|совет|принцип|позици|понима\w*|понял|для меня|научил\w*|"
+                   r"критери|мысль|кажется|представлени)\w*")
+
+
+def score_by_rules(f: Fragment) -> Score:
+    text = (f.text or "").strip()
+    low = text.lower()
+    reasons = []
+    penalty = 0
+    for pat in NOISE_PATTERNS:
+        if re.search(pat, low, flags=re.IGNORECASE):
+            penalty += 4
+            reasons.append("бытовая/рекламная лексика")
+            break
+
+    topic, topic_hits = "SHUM", 0
+    for t, kw in TOPIC_KEYWORDS.items():
+        hits = len(re.findall(kw, low, flags=re.IGNORECASE))
+        if hits > topic_hits:
+            topic, topic_hits = t, hits
+
+    score = 0.0
+    if topic_hits:
+        score += min(4.0, 2.0 + topic_hits)
+    if re.search(OPINION_MARKERS, low, flags=re.IGNORECASE):
+        score += 2.0
+        reasons.append("есть маркер личной позиции")
+    if len(text) >= 180:
+        score += 1.5
+    if len(text) >= 400:
+        score += 1.0
+    if f.kind in ("transcript", "answer", "caption") and len(text) > 300:
+        score += 1.0
+        reasons.append("развёрнутый формат")
+    score = max(0.0, min(10.0, score - penalty))
+
+    return Score(
+        id=f.id,
+        relevant=False,  # решит порог в filter_fragments
+        score=round(score, 1),
+        topic=topic if score >= 3 else "SHUM",
+        reason="; ".join(reasons) or "правила: ключевые слова",
+        tags=[],
+        summary=_short(text, 160),
+        engine="rules",
+    )
+
+
+def _short(text: str, n: int) -> str:
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) <= n:
+        return text
+    cut = text[:n].rsplit(" ", 1)[0]
+    return cut + "…"
+
+
+def _norm_id(x) -> str:
+    return str(x or "").strip().strip('"\'').lower()
+
+
+def _unwrap(data) -> list:
+    """Модель может вернуть список, один объект или {"results"/"items"/"fragments": [...]}."""
+    if isinstance(data, dict):
+        for k in ("results", "items", "fragments", "data"):
+            if isinstance(data.get(k), list):
+                return data[k]
+        return [data]
+    if isinstance(data, str):
+        try:
+            from .llm import extract_json
+            return _unwrap(extract_json(data))
+        except Exception:
+            return []
+    return data if isinstance(data, list) else []
+
+
+def _match(batch: list[Fragment], data) -> dict[str, dict]:
+    """Сопоставляем ответ модели с фрагментами: по id, а если id «поехали» — по порядку."""
+    items = [x for x in _unwrap(data) if isinstance(x, dict)]
+    got: dict[str, dict] = {}
+    by_norm = {_norm_id(f.id): f.id for f in batch}
+    for x in items:
+        real = by_norm.get(_norm_id(x.get("id")))
+        if real and real not in got:
+            got[real] = x
+    if len(got) < len(batch) and len(items) == len(batch):
+        # позиционное сопоставление — только для тех, кого не нашли по id
+        for f, x in zip(batch, items):
+            if f.id not in got and "score" in x:
+                got[f.id] = x
+    return got
+
+
+NOISE_TOPICS = ("SHUM", "PERSONAL")
+
+
+def _inconsistent(topic: str, score: float, threshold: float) -> str:
+    """Описание противоречия «балл vs тема» или пустая строка, если всё согласовано."""
+    if topic in NOISE_TOPICS and score >= threshold:
+        return f"тема {topic} (шум), но балл {score:g}"
+    if topic not in NOISE_TOPICS and score <= 3:
+        return f"содержательная тема {topic}, но балл всего {score:g}"
+    return ""
+
+
+def _parse_item(f: Fragment, item: dict, engine: str) -> "Score":
+    topic = str(item.get("topic", "SHUM")).strip().upper()
+    if topic not in TOPICS:
+        topic = "SHUM"
+    try:
+        sc = float(item.get("score", 0))
+    except (TypeError, ValueError):
+        sc = 0.0
+    raw_tags = item.get("tags")
+    if isinstance(raw_tags, str):
+        raw_tags = [raw_tags]
+    if not isinstance(raw_tags, (list, tuple)):
+        raw_tags = []
+    return Score(
+        id=f.id, relevant=False, score=max(0.0, min(10.0, sc)), topic=topic,
+        reason=str(item.get("reason") or "")[:160],
+        tags=[str(t)[:32] for t in raw_tags][:3],
+        summary=str(item.get("summary") or "")[:200],
+        engine=engine,
+    )
+
+
+def _repair(llm: BaseLLM, f: Fragment, sc: "Score", conflict: str,
+            raise_on_fail: bool) -> "Score":
+    """Переспрашиваем модель про противоречивый фрагмент один раз."""
+    payload = [{"id": f.id, "platform": f.platform, "kind": f.kind,
+                "title": f.title[:120], "text": f.text[:1200]}]
+    try:
+        data = llm.chat_json(
+            [{"role": "system", "content": SYSTEM_PROMPT},
+             {"role": "user", "content": build_user_prompt(payload) + "\n\n" +
+              REPAIR_NOTE.format(prev=conflict, fid=f.id)}],
+            temperature=0.0, max_tokens=320,
+        )
+        got = _match([f], data)
+        item = got.get(f.id)
+        if item and "score" in item:
+            return _parse_item(f, item, sc.engine)
+    except (KeyboardInterrupt,):
+        raise
+    except Exception as e:  # noqa: BLE001
+        if raise_on_fail:
+            raise LLMError(str(e)) from e
+        print(f"  ! переспрос {f.id} не удался: {str(e)[:80]}")
+    return sc
+
+
+def _is_dead(e: Exception) -> bool:
+    """Модель не отвечает вообще (нет процесса/сети) — дробить батч бессмысленно."""
+    t = str(e)
+    return any(k in t for k in ("Connection", "refused", "недоступна", "timed out", "Timeout"))
+
+
+def _ask_llm(llm: BaseLLM, batch: list[Fragment], split_retry: bool,
+             tag: str = "", raise_on_fail: bool = False) -> dict[str, dict]:
+    """Спрашиваем модель про батч.
+
+    Сбой → если split_retry и модель жива (ответила ошибкой, а не молчит) —
+    пробуем половинками: чаще всего батч просто не влез в контекст.
+    Если raise_on_fail — пробрасываем исключение (фолбэк на правила запрещён).
+    """
+    payload = [{"id": f.id, "platform": f.platform, "kind": f.kind,
+                "title": f.title[:120], "text": f.text[:1200]} for f in batch]
+    try:
+        data = llm.chat_json(
+            [{"role": "system", "content": SYSTEM_PROMPT},
+             {"role": "user", "content": build_user_prompt(payload)}],
+            temperature=0.1, max_tokens=200 + 120 * len(batch),
+        )
+        return _match(batch, data)
+    except (LLMError, Exception) as e:  # noqa: BLE001
+        if _is_dead(e):
+            if raise_on_fail:
+                raise LLMError(str(e)) from e
+            print(f"  ! LLM не отвечает ({tag.strip()}): {str(e)[:90]}")
+            return {}
+        if split_retry and len(batch) > 2:
+            mid = len(batch) // 2
+            got = _ask_llm(llm, batch[:mid], split_retry, tag + ".1", raise_on_fail)
+            got.update(_ask_llm(llm, batch[mid:], split_retry, tag + ".2", raise_on_fail))
+            print(f"  ↻ {tag.strip()} ({len(batch)} фрагм.): ответ модели обрезан/битый — "
+                  f"спасено {len(got)}, остальные переспрошены")
+            return got
+        if raise_on_fail:
+            raise LLMError(str(e)) from e
+        print(f"  ! LLM не ответила ({tag.strip()}): {str(e)[:80]}")
+        return {}
+
+
+def filter_fragments(fragments: list[Fragment], cfg: dict, llm: BaseLLM | None,
+                     allow_rules_fallback: bool = True) -> tuple[list[Score], str]:
+    """Возвращает (список Score в исходном порядке, имя движка).
+
+    Основной путь — LLM: она оценивает каждый фрагмент по рубрике.
+    Эвристики (score_by_rules) — только аварийный фолбэк, если модель недоступна.
+    """
+    fcfg = cfg.get("filter", {})
+    threshold = float(fcfg.get("threshold", 6.0))
+    min_chars = int(fcfg.get("min_chars", 12))
+    batch_size = int(fcfg.get("batch_size", 8))
+    split_retry = bool(fcfg.get("split_retry", True))
+
+    by_id = {f.id: f for f in fragments}
+    scores: dict[str, Score] = {}
+    engine = "rules"
+
+    candidates = [f for f in fragments if len((f.text or "").strip()) >= min_chars]
+    skipped = [f for f in fragments if len((f.text or "").strip()) < min_chars]
+    for f in skipped:
+        scores[f.id] = Score(id=f.id, relevant=False, score=0.0, topic="SHUM",
+                             reason=f"короче {min_chars} символов", summary="", engine="skip")
+
+    if llm is not None and candidates:
+        llm_name = f"llm:{getattr(llm, 'name', '?')}"
+        llm_ok = 0
+        n_fallback = 0
+        n_repaired = 0
+        total = len(candidates)
+        for i in range(0, total, batch_size):
+            if i and i % (batch_size * 5) == 0:
+                print(f"  … оценено {i} из {total} фрагментов")
+            batch = candidates[i:i + batch_size]
+            got = _ask_llm(llm, batch, split_retry, f"батч {i // batch_size + 1}",
+                           raise_on_fail=not allow_rules_fallback)
+            for f in batch:
+                item = got.get(f.id)
+                if item is None and split_retry and len(batch) > 1:
+                    # модель ответила, но про этот фрагмент — ничего: переспрашиваем по одному
+                    item = _ask_llm(llm, [f], False, f"фрагмент {f.id}",
+                                    raise_on_fail=not allow_rules_fallback).get(f.id)
+                if item is None or "score" not in item:
+                    s_ = score_by_rules(f)
+                    s_.engine = "rules-fallback"
+                    scores[f.id] = s_
+                    n_fallback += 1
+                    continue
+                try:
+                    sc = _parse_item(f, item, llm_name)
+                    conflict = _inconsistent(sc.topic, sc.score, threshold)
+                    if conflict:
+                        fixed = _repair(llm, f, sc, conflict, raise_on_fail=not allow_rules_fallback)
+                        c2 = _inconsistent(fixed.topic, fixed.score, threshold)
+                        if not c2:
+                            sc = fixed
+                            n_repaired += 1
+                        else:
+                            # не смогли согласовать — доверяем теме (шум остаётся шумом),
+                            # но фиксируем это в причине, чтобы было видно в аудите
+                            sc.reason = (sc.reason + f" [противоречие: {c2}]")[:160]
+                    scores[f.id] = sc
+                    llm_ok += 1
+                except (LLMError, KeyboardInterrupt):
+                    raise
+                except Exception as e:  # noqa: BLE001
+                    # один битый фрагмент не должен ронять весь прогон на 1000+ блоков
+                    s_ = score_by_rules(f)
+                    s_.engine = "rules-fallback"
+                    s_.reason = (s_.reason + f" [сбой разбора: {type(e).__name__}]")[:160]
+                    scores[f.id] = s_
+                    n_fallback += 1
+        if n_repaired:
+            print(f"  ↻ переспрошено и исправлено противоречивых оценок: {n_repaired}")
+        if n_fallback:
+            print(f"  ! внимание: {n_fallback} из {len(candidates)} фрагментов оценены правилами "
+                  f"(LLM не дала по ним ответа) — в scores.csv это engine=rules-fallback")
+        if llm_ok == 0:
+            engine = "rules-fallback (LLM не дала пригодного ответа)"
+        elif n_fallback:
+            engine = f"{llm_name} (правилами: {n_fallback})"
+        else:
+            engine = llm_name
+    else:
+        if not allow_rules_fallback:
+            raise LLMError("LLM не подключена, а фолбэк на правила запрещён")
+        for f in candidates:
+            scores[f.id] = score_by_rules(f)
+
+    ordered: list[Score] = []
+    for f in fragments:
+        s = scores.get(f.id) or score_by_rules(f)
+        s.relevant = s.score >= threshold and s.topic not in ("SHUM", "PERSONAL")
+        ordered.append(s)
+    return ordered, engine
