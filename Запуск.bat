@@ -16,13 +16,29 @@ if not "%~1"=="" (
     goto :done
 )
 
-echo === Dossier Agent: Илья Варламов, Instagram @varlamov ===
+echo ============================================================
+echo  Dossier Agent - сбор досье из открытых источников
+echo ============================================================
+set "PERSON="
+set /p PERSON="  ФИО человека [Enter = Илья Варламов]: "
+if not defined PERSON set "PERSON=Илья Варламов"
+set "IGUSER="
+set /p IGUSER="  Instagram-ник без @ [Enter = автопоиск по ФИО]: "
 echo.
+
 if exist "data\ig_posts.txt" (
-    echo Найден data\ig_posts.txt — импорт постов Instagram из облака.
-    python main.py --name "Илья Варламов" --ig varlamov --import-ig data/ig_posts.txt
+    echo  Найден data\ig_posts.txt - подключу, если он от этого человека.
+    if defined IGUSER (
+        python main.py --name "%PERSON%" --ig "%IGUSER%" --import-ig data/ig_posts.txt
+    ) else (
+        python main.py --name "%PERSON%" --import-ig data/ig_posts.txt
+    )
 ) else (
-    python main.py --name "Илья Варламов" --ig varlamov
+    if defined IGUSER (
+        python main.py --name "%PERSON%" --ig "%IGUSER%"
+    ) else (
+        python main.py --name "%PERSON%"
+    )
 )
 
 :done

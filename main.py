@@ -114,7 +114,22 @@ def main() -> int:
 
         username = ig_mod.resolve_username(cfg, args.ig or "", args.ig_url or "")
         auto_ig = False
-        if not username and not args.import_ig and not args.no_ig:
+        imported = False
+        if args.import_ig:
+            if Path(args.import_ig).exists():
+                hdr = ig_mod.import_person_header(args.import_ig)
+                if hdr and person and hdr.strip().lower() != person.strip().lower():
+                    print(f"  ~ файл {args.import_ig} собран для «{hdr}», а запрос про «{person}» — импорт пропущен")
+                else:
+                    print(f"▶ Instagram: ручной импорт из {args.import_ig}")
+                    ig_frags = ig_mod.import_instagram_file(person, args.import_ig, username)
+                    parts.extend(ig_frags)
+                    profiles["instagram"] = {"username": username or "import", "posts_count": len(ig_frags),
+                                             "full_name": person, "url": f"https://www.instagram.com/{username}/" if username else ""}
+                    imported = True
+            else:
+                print(f"  ~ файл {args.import_ig} не найден — собираю обычным путём")
+        if not username and not imported and not args.no_ig:
             print(f"▶ Instagram: автопоиск профиля по имени «{person}»...")
             try:
                 found, how = ig_resolver.find_instagram_username(person, yt_items, cfg)
@@ -130,17 +145,6 @@ def main() -> int:
             else:
                 print("  ~ профиль не найден автоматически (ник не совпал с именем или поисковики/Википедия "
                       "не дали ссылок); укажите ник вручную: --ig ник")
-        imported = False
-        if args.import_ig:
-            if Path(args.import_ig).exists():
-                print(f"▶ Instagram: ручной импорт из {args.import_ig}")
-                ig_frags = ig_mod.import_instagram_file(person, args.import_ig, username)
-                parts.extend(ig_frags)
-                profiles["instagram"] = {"username": username or "import", "posts_count": len(ig_frags),
-                                         "full_name": person, "url": f"https://www.instagram.com/{username}/" if username else ""}
-                imported = True
-            else:
-                print(f"  ~ файл {args.import_ig} не найден — собираю обычным путём")
         if not imported and username:
             print(f"▶ Instagram: сбор @{username}" + (" (автоопределён, проверяю)" if auto_ig else ""))
             prof, ig_items, ig_frags = ig_mod.collect_instagram(person, username, cfg)

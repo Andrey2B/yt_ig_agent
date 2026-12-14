@@ -541,6 +541,17 @@ def enrich_posts_via_embed(posts: list[dict]) -> tuple[int, str]:
             time.sleep(1.2)
         else:
             continue
+        if not cap:
+            # эмбед не дал подпись — пробуем oembed (title = полная подпись)
+            try:
+                ro = requests.get("https://www.instagram.com/api/v1/oembed/",
+                                  params={"url": f"https://www.instagram.com/{kind}/{code}/"},
+                                  headers={"User-Agent": EMBED_HEADERS["User-Agent"]},
+                                  timeout=15)
+                if ro.ok:
+                    cap = (ro.json().get("title") or "").strip()
+            except Exception:  # noqa: BLE001
+                pass
         if cap and len(cap) > len(p.get("caption") or ""):
             p["caption"] = cap
             ok += 1
@@ -621,7 +632,9 @@ def _engine_queries(engine: str, username: str) -> list[dict]:
         return [{"q": site}, {"q": f"{site} reel"}, {"q": site, "mkt": "en-US"},
                 {"q": f"{username} instagram"}]
     if engine == "yahoo":
-        return [{"q": site}, {"q": f"{site} reel"}, {"q": site, "b": 11}]
+        # yahoo — единственный движок, отвечающий с IP GitHub Actions: больше запросов
+        return [{"q": site}, {"q": f"{site} reel"}, {"q": site, "b": 11},
+                {"q": site, "b": 21}, {"q": f"{username} instagram"}]
     return [{"q": site}, {"q": f"{site} reel"}]
 
 
@@ -780,6 +793,24 @@ def collect_instagram(person: str, username: str, cfg: dict) -> tuple[dict, list
 
 
 # ── Путь 3: ручной импорт ────────────────────────────────────────────────────
+def import_person_header(path: str) -> str:
+    """Первая строка «# person: …» файла импорта ('' если нет/нет файла).
+    Позволяет не подсовывать посты одного человека досье другого."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            for _ in range(10):
+                line = f.readline()
+                if not line:
+                    break
+                if line.lower().startswith("# person:"):
+                    return line.split(":", 1)[1].strip()
+                if line.strip() and not line.startswith("#"):
+                    break           # данные пошли — заголовка нет
+    except OSError:
+        return ""
+    return ""
+
+
 def import_instagram_file(person: str, path: str, username: str = "") -> list[Fragment]:
     """Ручной импорт: строки «ссылка<TAB>текст» или «ссылка | текст» или просто текст."""
     fragments: list[Fragment] = []

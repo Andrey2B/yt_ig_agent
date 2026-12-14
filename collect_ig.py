@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 import time
 from pathlib import Path
@@ -23,11 +24,11 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent))
 
 
-def _import_ig():
-    """Импорт collectors.instagram — как бы папка ни называлась."""
+def _import_pkg():
+    """Импорт collectors.instagram + resolver — как бы папка ни называлась."""
     try:
-        from agent.collectors import instagram
-        return instagram
+        from agent.collectors import instagram, resolver
+        return instagram, resolver
     except ImportError:
         import importlib.util
         spec = importlib.util.spec_from_file_location(
@@ -35,11 +36,11 @@ def _import_ig():
         mod = importlib.util.module_from_spec(spec)
         sys.modules["agent"] = mod
         spec.loader.exec_module(mod)
-        from agent.collectors import instagram
-        return instagram
+        from agent.collectors import instagram, resolver
+        return instagram, resolver
 
 
-ig = _import_ig()
+ig, resolver = _import_pkg()
 
 
 def _ig_reachable() -> str:
@@ -65,7 +66,15 @@ def harvest(username: str, passes: int = 2) -> list[dict]:
     for pass_no in range(1, passes + 1):
         for engine in ig.ENGINES:
             for q in ig._engine_queries(engine, username):
-                page = ig._engine_fetch(engine, q)
+                page = ""
+                for attempt in range(2):   #5xx/таймаут — повторяем один раз
+                    page = ig._engine_fetch(engine, q)
+                    if page:
+                        break
+                    st = ig.LAST_FETCH.get(engine, "")
+                    if not (st.startswith("HTTP 5") or "ошибка" in st or st == ""):
+                        break
+                    time.sleep(2.5)
                 if not page:
                     print(f"  [{pass_no}] {engine}: {ig.LAST_FETCH.get(engine, 'нет ответа')} | q={q['q']!r}")
                     continue
@@ -94,39 +103,97 @@ def harvest(username: str, passes: int = 2) -> list[dict]:
     return posts
 
 
+def _line_key(line: str) -> str:
+    """Ключ дедупликации: код поста из ссылки, иначе нормализованная подпись."""
+    m = re.search(r"instagram\.com/(?:[A-Za-z0-9_.]+/)?(?:p|reel|tv|reels)/([A-Za-z0-9_-]{8,})", line)
+    if m:
+        return "code:" + m.group(1)
+    text = line.split("\t", 1)[-1]
+    norm = re.sub(r"[^\wа-яё]+", " ", text.lower()).strip()[:55]
+    return "cap:" + (norm or text[:55])
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description="Сбор постов Instagram → data/ig_posts.txt")
-    ap.add_argument("--user", default="varlamov", help="username без @")
+    ap.add_argument("--name", default="Илья Варламов",
+                    help="ФИО — по нему автопоиском находится Instagram-ник (Википедия)")
+    ap.add_argument("--user", default="",
+                    help="username без @ (если известен; пусто → автопоиск по --name)")
     ap.add_argument("--out", default=str(ROOT / "data" / "ig_posts.txt"))
     ap.add_argument("--passes", type=int, default=2, help="сколько раз обойти поисковики")
     a = ap.parse_args()
 
-    print(f"сеть: instagram.com → {'отвечает' if _ig_reachable() else 'недоступен'}; "
+    user = (a.user or "").strip().lstrip("@")
+    if not user:
+        print(f"автопоиск Instagram-ника по имени «{a.name}»...")
+        try:
+            found, how = resolver.find_instagram_username(a.name, [], {})
+        except Exception as e:  # noqa: BLE001
+            found, how = "", ""
+            print(f"  ! резолвер споткнулся: {type(e).__name__}: {e}")
+        if found:
+            user = found
+            print(f"  ✓ @{user} (источник: {how})")
+        else:
+            print("::error::Ник не найден по имени — заполните поле ig при запуске workflow")
+            return 2
+
+    print(f"сеть: instagram.com → {_ig_reachable()}; "
           f"движки: {', '.join(ig.ENGINES)}")
-    posts = harvest(a.user, passes=a.passes)
+    posts = harvest(user, passes=a.passes)
     print(f"кодов из выдачи поисковиков: {len(posts)}")
 
     n, err = ig.enrich_posts_via_embed(posts)
     print(f"обогащено из instagram.com: {n}/{len(posts)}" + (f" (ошибка: {err})" if err else ""))
 
-    lines = []
+    fresh: dict[str, str] = {}
     for pp in sorted(posts, key=lambda x: x.get("published") or "", reverse=True):
         cap = (pp.get("caption") or "").strip()
         if len(cap) < 30:
             continue
         kind = "reel" if pp.get("is_video") else "p"
         url = pp.get("url") or f"https://www.instagram.com/{kind}/{pp['shortcode']}/"
-        lines.append(f"{url}\t{cap}")
+        fresh[_line_key(f"{url}\t{cap}")] = f"{url}\t{cap}"
 
-    if not lines:
-        print("::error::Постов не собрано — посмотрите диагностику выше")
+    if not fresh:
+        print("::error::Новых постов не собрано — посмотрите диагностику выше")
         return 2
 
+    # слияние с уже лежащим файлом: облако КОПИТ посты, а не перезаписывает их
     out = Path(a.out)
+    merged: dict[str, str] = {}
+    old_n = 0
+    if out.exists():
+        raw = out.read_text(encoding="utf-8").splitlines()
+        existing_person = ""
+        for line in raw[:10]:
+            if line.lower().startswith("# person:"):
+                existing_person = line.split(":", 1)[1].strip()
+                break
+            if line.strip() and not line.startswith("#"):
+                break
+        if existing_person and existing_person.lower() != a.name.strip().lower():
+            print(f"⚠ файл собран для «{existing_person}», а запрос про «{a.name}» — начинаю заново")
+        else:
+            for line in raw:
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                merged[_line_key(line)] = line
+                old_n += 1
+    for k, line in fresh.items():
+        if k in merged:
+            # один пост — оставляем более длинную подпись
+            if len(line.split("\t", 1)[-1]) > len(merged[k].split("\t", 1)[-1]):
+                merged[k] = line
+        else:
+            merged[k] = line
+    added = len(merged) - old_n
+
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"OK: {len(lines)} постов → {out}")
-    for l in lines[:5]:
+    out.write_text(f"# person: {a.name}\n" + "\n".join(merged.values()) + "\n", encoding="utf-8")
+    print(f"OK: новых {len(fresh)}, добавлено {added}, всего {len(merged)} постов → {out}")
+    for l in list(fresh.values())[:5]:
         u, t = l.split("\t", 1)
         print(f"  · {u.split('/')[-2]:14s} {len(t):4d}х  {t[:60]}")
     return 0
