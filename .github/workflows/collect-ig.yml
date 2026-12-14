@@ -7,10 +7,14 @@ on:
     - cron: "30 5 * * *"        # 05:30 UTC = 08:30 МСК, каждый день
   workflow_dispatch:
     inputs:
-      username:
-        description: "Instagram username без @"
+      name:
+        description: "ФИО — Instagram-ник найдётся сам по Википедии"
         required: true
-        default: "varlamov"
+        default: "Илья Варламов"
+      ig:
+        description: "Instagram-ник без @ (необязательно, если известен)"
+        required: false
+        default: ""
 
 permissions:
   contents: write                # чтобы коммитить обновлённый файл
@@ -31,7 +35,10 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Сбор постов Instagram
-        run: python collect_ig.py --user "${{ github.event.inputs.username || 'varlamov' }}"
+        run: >
+          python collect_ig.py
+          --name "${{ github.event.inputs.name || 'Илья Варламов' }}"
+          --user "${{ github.event.inputs.ig || '' }}"
 
       - name: Коммит обновлённого файла
         run: |
