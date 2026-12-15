@@ -1,0 +1,30 @@
+name: Проверка LLM-ключей
+
+# Ручной запуск: вкладка Actions → «Проверка LLM-ключей» → Run workflow.
+# Пробует каждый сохранённый ключ одним запросом (max_tokens=1) и печатает
+# вердикт: «проверена, отвечает» либо причину отказа. ~15 секунд, без досье.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Установка PyYAML
+        run: pip install pyyaml
+
+      - name: Проба провайдеров (Groq → NVIDIA → Agent Router → Z.AI → GitHub Models)
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          AGENTROUTER_API_KEY: ${{ secrets.AGENTROUTER_API_KEY }}
+          ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python cloud_config.py
