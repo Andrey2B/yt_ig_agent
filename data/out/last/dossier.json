@@ -1,108 +1,33 @@
 {
   "person": "Илья Варламов",
   "query": "Илья Варламов интервью",
-  "date": "2026-12-14",
-  "engine": "rules-fallback (LLM не дала пригодного ответа)",
+  "date": "2026-12-15",
+  "engine": "llm:openai_compatible",
   "threshold": 6.0,
   "profiles": {
     "youtube": {
-      "videos": 16,
+      "videos": 1,
       "with_subs": 0,
       "items": [
         {
           "url": "https://www.youtube.com/watch?v=24Z0xZ2r4SE",
           "title": "Синяк, Собчак и Ваня Дмитриенко: изнанка шоу-биза России | Интервью: Варламов и Ренат Давлетгильдеев",
           "author": "varlamov"
-        },
-        {
-          "url": "https://www.youtube.com/watch?v=hvXOIjjkSHM",
-          "title": "Жуткое будущее ИИ | Варламов и Дороничев в AI-столице мира Кремниевой долине",
-          "author": "varlamov"
-        },
-        {
-          "url": "https://www.youtube.com/watch?v=4M7-LJQj-AE",
-          "title": "We've been playing with Varlamov for an hour: hatred of liberals, childhood trauma, and prison.",
-          "author": "Приколена"
-        },
-        {
-          "url": "https://www.youtube.com/watch?v=Xil8j_MBP-s",
-          "title": "Почему Олег Кашин раздражает либералов? | Крым, война и русский национализм",
-          "author": "varlamov"
-        },
-        {
-          "url": "https://www.youtube.com/watch?v=gUeXvocqcOE",
-          "title": "ФБК: от рассвета до раскола. Эксклюзивное интервью | Варламов и Кац — о Волкове, Жданове и Аллеман",
-          "author": "varlamov"
-        },
-        {
-          "url": "https://www.youtube.com/watch?v=n_AupcYBCX0",
-          "title": "Кац — о «Новых людях», КПРФ и сторонниках войны  | Интервью про выборы в Госдуму-2026",
-          "author": "varlamov"
-        },
-        {
-          "url": "https://www.youtube.com/watch?v=sDG4FZf5y38",
-          "title": "Как выжить среди «опущенных»? История Хилми | Тюрьмы России, касты и традиционные ценности",
-          "author": "varlamov"
-        },
-        {
-          "url": "https://www.youtube.com/watch?v=nhzjrBr_3nE",
-          "title": "Илья Варламов. Большой разговор про жизнь без дома, убытки от канала, войну в Израиле и цензуру",
-          "author": "Sheinkin40"
-        },
-        {
-          "url": "https://www.youtube.com/watch?v=bRCg4CXbfh4",
-          "title": "Илья Варламов - иноагент, война России и Украины, жизнь за границей",
-          "author": "ALVIL"
-        },
-        {
-          "url": "https://www.youtube.com/watch?v=XGk_tUlpIE0",
-          "title": "Слитое \"Чистилище\". Илья Варламов о ролике про ФБК",
-          "author": "The Breakfast Show"
-        },
-        {
-          "url": "https://www.youtube.com/watch?v=al8SXk3S9ls",
-          "title": "Мелстрой вне закона — кто следующий? | Безумие из-за розыгрыша квартир, запрет стримеров, Литвин",
-          "author": "varlamov"
-        },
-        {
-          "url": "https://www.youtube.com/watch?v=jY4JQosCR6A",
-          "title": "Ilya Varlamov",
-          "author": "Телеканал Дождь"
-        },
-        {
-          "url": "https://www.youtube.com/watch?v=iaKdF1N_MK0",
-          "title": "Чаепитие с Максимом Кацем | С чего всё начиналось",
-          "author": "varlamov"
-        },
-        {
-          "url": "https://www.youtube.com/watch?v=XoSMi36OEIE",
-          "title": "Тиньков и Варламов — о деньгах, Трампе и Путине | Интервью из Мексики: Plata, визы, наследство",
-          "author": "varlamov"
-        },
-        {
-          "url": "https://www.youtube.com/watch?v=JO145lclrf0",
-          "title": "Приехал в самый пророссийский регион Молдовы | Гагаузия, пропаганда, Кишинев",
-          "author": "varlamov"
-        },
-        {
-          "url": "https://www.youtube.com/watch?v=MTT5FanmiBo",
-          "title": "Илья Варламов и Максим Кац",
-          "author": "Городские Проекты"
         }
       ]
     },
     "instagram": {
       "username": "import",
-      "posts_count": 6,
+      "posts_count": 11,
       "full_name": "Илья Варламов",
       "url": ""
     }
   },
   "stats": {
-    "fragments_total": 22,
-    "relevant": 1,
-    "noise": 21,
-    "avg_score_relevant": 7.5
+    "fragments_total": 11,
+    "relevant": 4,
+    "noise": 7,
+    "avg_score_relevant": 7.0
   },
   "items": [
     {
@@ -121,83 +46,16 @@
         "line": 2
       },
       "relevant": true,
-      "score": 7.5,
+      "score": 10.0,
       "topic": "OBSHCHESTVO",
-      "reason": "развёрнутый формат",
-      "tags": [],
-      "summary": "Из Казахстана всё чаще приходят тревожные новости о домашнем насилии. Правозащитники уверяют, что в каждой третьей семье мужчины бьют или калечат своих женщин…",
-      "engine": "rules-fallback"
-    }
-  ],
-  "noise_sample": [
-    {
-      "id": "208e76dc1935",
-      "source": "youtube",
-      "person": "Илья Варламов",
-      "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=sDG4FZf5y38",
-      "title": "Как выжить среди «опущенных»? История Хилми | Тюрьмы России, касты и традиционные ценности",
-      "author": "varlamov",
-      "published": "",
-      "kind": "description",
-      "text": "Оплачивайте подписки, платите за границей, пополняйте криптовалютой. Оформите карту Velox по ссылке: ...",
-      "meta": {
-        "video_id": "sDG4FZf5y38",
-        "lang": ""
-      },
-      "relevant": false,
-      "score": 3.0,
-      "topic": "MUZYKA",
-      "reason": "правила: ключевые слова",
-      "tags": [],
-      "summary": "Оплачивайте подписки, платите за границей, пополняйте криптовалютой. Оформите карту Velox по ссылке: ...",
-      "engine": "rules-fallback"
-    },
-    {
-      "id": "a2a1611e899f",
-      "source": "youtube",
-      "person": "Илья Варламов",
-      "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=bRCg4CXbfh4",
-      "title": "Илья Варламов - иноагент, война России и Украины, жизнь за границей",
-      "author": "ALVIL",
-      "published": "",
-      "kind": "description",
-      "text": "Канал Ильи Варламова https://www.youtube.com/@UC101o-vQ2iOj9vr00JUlyKw. РАБОТА В ALVIL TRUCKING Если вы ...",
-      "meta": {
-        "video_id": "bRCg4CXbfh4",
-        "lang": ""
-      },
-      "relevant": false,
-      "score": 3.0,
-      "topic": "PROFESSIYA",
-      "reason": "правила: ключевые слова",
-      "tags": [],
-      "summary": "Канал Ильи Варламова https://www.youtube.com/@UC101o-vQ2iOj9vr00JUlyKw. РАБОТА В ALVIL TRUCKING Если вы ...",
-      "engine": "rules-fallback"
-    },
-    {
-      "id": "88fc46650939",
-      "source": "youtube",
-      "person": "Илья Варламов",
-      "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=al8SXk3S9ls",
-      "title": "Мелстрой вне закона — кто следующий? | Безумие из-за розыгрыша квартир, запрет стримеров, Литвин",
-      "author": "varlamov",
-      "published": "",
-      "kind": "description",
-      "text": "С Sirius VPN звонки в WhatsApp и Telegram работают без перебоев - https://t.me/siriusvpnbot?start=yt_varlamov_22_l Если не ...",
-      "meta": {
-        "video_id": "al8SXk3S9ls",
-        "lang": ""
-      },
-      "relevant": false,
-      "score": 3.0,
-      "topic": "PROFESSIYA",
-      "reason": "правила: ключевые слова",
-      "tags": [],
-      "summary": "С Sirius VPN звонки в WhatsApp и Telegram работают без перебоев - https://t.me/siriusvpnbot?start=yt_varlamov_22_l Если не ...",
-      "engine": "rules-fallback"
+      "reason": "Сильное авторское суждение по теме ОБЩЕСТВО с конкретными данными и контекстом",
+      "tags": [
+        "насилие",
+        "Казахстан",
+        "правозащита"
+      ],
+      "summary": "Из Казахстана всё чаще приходят тревожные новости о домашнем насилии. Правозащитники уверяют, что в каждой третьей семье мужчины бьют или калечат своих женщин и детей.",
+      "engine": "llm:openai_compatible"
     },
     {
       "id": "88370efd550b",
@@ -214,312 +72,100 @@
         "manual": true,
         "line": 3
       },
-      "relevant": false,
-      "score": 1.5,
-      "topic": "SHUM",
-      "reason": "правила: ключевые слова",
-      "tags": [],
-      "summary": "Мексика — это не только картели. Это тихий центр Мехико в стиле Патриков, виллы за $40 000 в сутки в Кабо и киты под окнами. От шумных карнавалов до астероида,…",
-      "engine": "rules-fallback"
+      "relevant": true,
+      "score": 6.0,
+      "topic": "KULTURA",
+      "reason": "Содержательное описание страны, но стилистически близко к рекламному посту",
+      "tags": [
+        "Мексика",
+        "путешествия",
+        "культура"
+      ],
+      "summary": "Мексика — это не только картели. Это тихий центр Мехико в стиле Патриков, виллы за $40 000 в сутки в Кабо и киты под окнами.",
+      "engine": "llm:openai_compatible"
     },
     {
-      "id": "fd07b212f69c",
-      "source": "youtube",
+      "id": "4251f2378da5",
+      "source": "instagram",
       "person": "Илья Варламов",
-      "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=24Z0xZ2r4SE",
-      "title": "Синяк, Собчак и Ваня Дмитриенко: изнанка шоу-биза России | Интервью: Варламов и Ренат Давлетгильдеев",
-      "author": "varlamov",
+      "platform": "instagram",
+      "url": "https://www.instagram.com/reel/DT_D9yQjs2r/",
+      "title": "",
+      "author": "",
       "published": "",
-      "kind": "description",
-      "text": "Бери CinCin VPN: https://telegram.me/CinCin_VPN_bot Скидка 30% по промокоду «Варламов» Авторский путеводитель по ...",
+      "kind": "caption",
+      "text": "Мексика — это не только картели. Это тихий центр Мехико в стиле Патриков, виллы за $40 000 в сутки в Кабо и киты под окнами. От шумных карнавалов до астероида, уничтожившего динозавров: я ...",
       "meta": {
-        "video_id": "24Z0xZ2r4SE",
-        "lang": ""
+        "manual": true,
+        "line": 8
       },
-      "relevant": false,
-      "score": 0.0,
-      "topic": "SHUM",
-      "reason": "бытовая/рекламная лексика",
-      "tags": [],
-      "summary": "Бери CinCin VPN: https://telegram.me/CinCin_VPN_bot Скидка 30% по промокоду «Варламов» Авторский путеводитель по ...",
-      "engine": "rules-fallback"
+      "relevant": true,
+      "score": 6.0,
+      "topic": "KULTURA",
+      "reason": "Содержательное описание страны, но стилистически близко к рекламному посту",
+      "tags": [
+        "Мексика",
+        "путешествия",
+        "культура"
+      ],
+      "summary": "Мексика — это не только картели. Это тихий центр Мехико в стиле Патриков, виллы за $40 000 в сутки в Кабо и киты под окнами.",
+      "engine": "llm:openai_compatible"
     },
     {
-      "id": "f03d86a3e4a1",
-      "source": "youtube",
+      "id": "67622da8e1bc",
+      "source": "instagram",
       "person": "Илья Варламов",
-      "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=hvXOIjjkSHM",
-      "title": "Жуткое будущее ИИ | Варламов и Дороничев в AI-столице мира Кремниевой долине",
-      "author": "varlamov",
+      "platform": "instagram",
+      "url": "https://www.instagram.com/p/CaKw2q8j5Lz/",
+      "title": "",
+      "author": "",
       "published": "",
-      "kind": "description",
-      "text": "Узнайте больше о LuzOra от DIA Developments в Дубае и инвестируйте в апартаменты своей мечты: ...",
+      "kind": "caption",
+      "text": "Госдума на неделе попросила Путина признать самопровозглашённые республики Донбасса, а депутат от КПРФ Казбек Тайсаев даже заявил, что народ России ради этого готов отказаться от тринадцатой зарплаты! А вот что думают об этом жители Москвы. Кстати, напишите в комментах, готовы ли вы отдать тринадцатую зарплату за признание ДНР и ЛНР ;)",
       "meta": {
-        "video_id": "hvXOIjjkSHM",
-        "lang": ""
+        "manual": true,
+        "line": 11
       },
-      "relevant": false,
-      "score": 0.0,
-      "topic": "SHUM",
-      "reason": "правила: ключевые слова",
-      "tags": [],
-      "summary": "Узнайте больше о LuzOra от DIA Developments в Дубае и инвестируйте в апартаменты своей мечты: ...",
-      "engine": "rules-fallback"
-    },
+      "relevant": true,
+      "score": 6.0,
+      "topic": "OBSHCHESTVO",
+      "reason": "Содержательный вопрос к обществу, но формулировка опирается на цитату депутата",
+      "tags": [
+        "политика",
+        "общество",
+        "зарплата"
+      ],
+      "summary": "Госдума попросила Путина признать ДНР и ЛНР, а депутат Казбек Тайсаев заявил, что народ готов отказаться от тринадцатой зарплаты за это",
+      "engine": "llm:openai_compatible"
+    }
+  ],
+  "noise_sample": [
     {
-      "id": "e3b868f0c54e",
-      "source": "youtube",
+      "id": "f9ba112628ef",
+      "source": "instagram",
       "person": "Илья Варламов",
-      "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=4M7-LJQj-AE",
-      "title": "We've been playing with Varlamov for an hour: hatred of liberals, childhood trauma, and prison.",
-      "author": "Приколена",
+      "platform": "instagram",
+      "url": "https://www.instagram.com/reel/Db5o3cdyIf-/",
+      "title": "",
+      "author": "",
       "published": "",
-      "kind": "description",
-      "text": "To avoid blocking your connection, connect to Paper VPN. Use promo code prikolenafriends for a 10% discount on all plans—even ...",
+      "kind": "caption",
+      "text": "Друзья, поехали со мной в Исландию! В туре осталось всего 1 место. Если вы ждали знака, чтобы решиться — вот он. По всем вопросам пишите моему менеджеру в Telegram: @ValeriaDovbysh . с 28 августа по 2 сентября проберемся в глубь страны, куда доезжают далеко не все путешественники. Увидим ледниковую лагуну, черные пляжи, восточные фьорды, радужные горы, мысы и невероятные водопады. Я буду с группой все шесть дней. В стоимость уже включены: — трансферы по маршруту — проживание в отелях — питание — все активности программы Остается только купить билеты и собрать чемоданы!",
       "meta": {
-        "video_id": "4M7-LJQj-AE",
-        "lang": ""
+        "manual": true,
+        "line": 7
       },
       "relevant": false,
-      "score": 0.0,
-      "topic": "SHUM",
-      "reason": "правила: ключевые слова",
-      "tags": [],
-      "summary": "To avoid blocking your connection, connect to Paper VPN. Use promo code prikolenafriends for a 10% discount on all plans—even ...",
-      "engine": "rules-fallback"
-    },
-    {
-      "id": "c425ad8b48bf",
-      "source": "youtube",
-      "person": "Илья Варламов",
-      "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=Xil8j_MBP-s",
-      "title": "Почему Олег Кашин раздражает либералов? | Крым, война и русский национализм",
-      "author": "varlamov",
-      "published": "",
-      "kind": "description",
-      "text": "Легальная иммиграция в США вместе с Migrator. Гарантия результата в договоре. Узнать свои шансы на визу бесплатно ...",
-      "meta": {
-        "video_id": "Xil8j_MBP-s",
-        "lang": ""
-      },
-      "relevant": false,
-      "score": 0.0,
-      "topic": "SHUM",
-      "reason": "правила: ключевые слова",
-      "tags": [],
-      "summary": "Легальная иммиграция в США вместе с Migrator. Гарантия результата в договоре. Узнать свои шансы на визу бесплатно ...",
-      "engine": "rules-fallback"
-    },
-    {
-      "id": "e7725e8ea667",
-      "source": "youtube",
-      "person": "Илья Варламов",
-      "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=gUeXvocqcOE",
-      "title": "ФБК: от рассвета до раскола. Эксклюзивное интервью | Варламов и Кац — о Волкове, Жданове и Аллеман",
-      "author": "varlamov",
-      "published": "",
-      "kind": "description",
-      "text": "FINOMENÁL – оформление зарубежных карт банка на 5 лет за 10 дней. По промокоду \"ВАРЛАМОВ\" скидка ...",
-      "meta": {
-        "video_id": "gUeXvocqcOE",
-        "lang": ""
-      },
-      "relevant": false,
-      "score": 0.0,
-      "topic": "SHUM",
-      "reason": "правила: ключевые слова",
-      "tags": [],
-      "summary": "FINOMENÁL – оформление зарубежных карт банка на 5 лет за 10 дней. По промокоду \"ВАРЛАМОВ\" скидка ...",
-      "engine": "rules-fallback"
-    },
-    {
-      "id": "4aa1c3eba55d",
-      "source": "youtube",
-      "person": "Илья Варламов",
-      "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=n_AupcYBCX0",
-      "title": "Кац — о «Новых людях», КПРФ и сторонниках войны  | Интервью про выборы в Госдуму-2026",
-      "author": "varlamov",
-      "published": "",
-      "kind": "description",
-      "text": "Кац разобрал кандидатов и округа тут: https://iditena.org/ Легальная иммиграция в США вместе с Migrator. Гарантия ...",
-      "meta": {
-        "video_id": "n_AupcYBCX0",
-        "lang": ""
-      },
-      "relevant": false,
-      "score": 0.0,
-      "topic": "SHUM",
-      "reason": "правила: ключевые слова",
-      "tags": [],
-      "summary": "Кац разобрал кандидатов и округа тут: https://iditena.org/ Легальная иммиграция в США вместе с Migrator. Гарантия ...",
-      "engine": "rules-fallback"
-    },
-    {
-      "id": "d883424ce896",
-      "source": "youtube",
-      "person": "Илья Варламов",
-      "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=nhzjrBr_3nE",
-      "title": "Илья Варламов. Большой разговор про жизнь без дома, убытки от канала, войну в Израиле и цензуру",
-      "author": "Sheinkin40",
-      "published": "",
-      "kind": "description",
-      "text": "Как Илья Варламов обходится без дома? Как AI меняет журналистику? Можно ли сегодня отличить правду от фейка?",
-      "meta": {
-        "video_id": "nhzjrBr_3nE",
-        "lang": ""
-      },
-      "relevant": false,
-      "score": 0.0,
-      "topic": "SHUM",
-      "reason": "правила: ключевые слова",
-      "tags": [],
-      "summary": "Как Илья Варламов обходится без дома? Как AI меняет журналистику? Можно ли сегодня отличить правду от фейка?",
-      "engine": "rules-fallback"
-    },
-    {
-      "id": "aa825055c5c4",
-      "source": "youtube",
-      "person": "Илья Варламов",
-      "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=XGk_tUlpIE0",
-      "title": "Слитое \"Чистилище\". Илья Варламов о ролике про ФБК",
-      "author": "The Breakfast Show",
-      "published": "",
-      "kind": "description",
-      "text": "Блогер Илья Варламов сделал большой ролик про ФБК. И пришел в пятничный стрим обсудить скандалы вокруг Фонда, ...",
-      "meta": {
-        "video_id": "XGk_tUlpIE0",
-        "lang": ""
-      },
-      "relevant": false,
-      "score": 0.0,
-      "topic": "SHUM",
-      "reason": "правила: ключевые слова",
-      "tags": [],
-      "summary": "Блогер Илья Варламов сделал большой ролик про ФБК. И пришел в пятничный стрим обсудить скандалы вокруг Фонда, ...",
-      "engine": "rules-fallback"
-    },
-    {
-      "id": "4b7ed699eda2",
-      "source": "youtube",
-      "person": "Илья Варламов",
-      "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=jY4JQosCR6A",
-      "title": "Ilya Varlamov",
-      "author": "Телеканал Дождь",
-      "published": "",
-      "kind": "description",
-      "text": "COFFEE BREAK. Writer Dmitry Bykov announced the possibility of transforming the League of Voters into a political party. We ...",
-      "meta": {
-        "video_id": "jY4JQosCR6A",
-        "lang": ""
-      },
-      "relevant": false,
-      "score": 0.0,
-      "topic": "SHUM",
-      "reason": "правила: ключевые слова",
-      "tags": [],
-      "summary": "COFFEE BREAK. Writer Dmitry Bykov announced the possibility of transforming the League of Voters into a political party. We ...",
-      "engine": "rules-fallback"
-    },
-    {
-      "id": "ee832ee73e4b",
-      "source": "youtube",
-      "person": "Илья Варламов",
-      "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=iaKdF1N_MK0",
-      "title": "Чаепитие с Максимом Кацем | С чего всё начиналось",
-      "author": "varlamov",
-      "published": "",
-      "kind": "description",
-      "text": "... Илья Варламов про «Ридус» 19:57 - Протесты после выборов 2011 года. Начало политической деятельности Каца 24:22 ...",
-      "meta": {
-        "video_id": "iaKdF1N_MK0",
-        "lang": ""
-      },
-      "relevant": false,
-      "score": 0.0,
-      "topic": "SHUM",
-      "reason": "правила: ключевые слова",
-      "tags": [],
-      "summary": "... Илья Варламов про «Ридус» 19:57 - Протесты после выборов 2011 года. Начало политической деятельности Каца 24:22 ...",
-      "engine": "rules-fallback"
-    },
-    {
-      "id": "87ed2b4e776d",
-      "source": "youtube",
-      "person": "Илья Варламов",
-      "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=XoSMi36OEIE",
-      "title": "Тиньков и Варламов — о деньгах, Трампе и Путине | Интервью из Мексики: Plata, визы, наследство",
-      "author": "varlamov",
-      "published": "",
-      "kind": "description",
-      "text": "e-RESIDENCY Kazakhstan - твой доступ к новым возможностям для жизни и бизнеса ...",
-      "meta": {
-        "video_id": "XoSMi36OEIE",
-        "lang": ""
-      },
-      "relevant": false,
-      "score": 0.0,
-      "topic": "SHUM",
-      "reason": "правила: ключевые слова",
-      "tags": [],
-      "summary": "e-RESIDENCY Kazakhstan - твой доступ к новым возможностям для жизни и бизнеса ...",
-      "engine": "rules-fallback"
-    },
-    {
-      "id": "65dac4895ccc",
-      "source": "youtube",
-      "person": "Илья Варламов",
-      "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=JO145lclrf0",
-      "title": "Приехал в самый пророссийский регион Молдовы | Гагаузия, пропаганда, Кишинев",
-      "author": "varlamov",
-      "published": "",
-      "kind": "description",
-      "text": "Рекламный уголок Оформите карту в зарубежном банке удалённо и быстро с Visatut. one — https://clck.ru/3FfkE4 По ...",
-      "meta": {
-        "video_id": "JO145lclrf0",
-        "lang": ""
-      },
-      "relevant": false,
-      "score": 0.0,
-      "topic": "SHUM",
-      "reason": "правила: ключевые слова",
-      "tags": [],
-      "summary": "Рекламный уголок Оформите карту в зарубежном банке удалённо и быстро с Visatut. one — https://clck.ru/3FfkE4 По ...",
-      "engine": "rules-fallback"
-    },
-    {
-      "id": "aee15db1d34d",
-      "source": "youtube",
-      "person": "Илья Варламов",
-      "platform": "youtube",
-      "url": "https://www.youtube.com/watch?v=MTT5FanmiBo",
-      "title": "Илья Варламов и Максим Кац",
-      "author": "Городские Проекты",
-      "published": "",
-      "kind": "description",
-      "text": "После прогулки по новым пешеходным зонам.",
-      "meta": {
-        "video_id": "MTT5FanmiBo",
-        "lang": ""
-      },
-      "relevant": false,
-      "score": 0.0,
-      "topic": "SHUM",
-      "reason": "правила: ключевые слова",
-      "tags": [],
-      "summary": "После прогулки по новым пешеходным зонам.",
-      "engine": "rules-fallback"
+      "score": 3.0,
+      "topic": "PERSONAL",
+      "reason": "Пограничный: личный призыв к действию, но без содержательной оценки или темы",
+      "tags": [
+        "тур",
+        "Исландия",
+        "призыв"
+      ],
+      "summary": "Друзья, поехали со мной в Исландию! В туре осталось всего 1 место.",
+      "engine": "llm:openai_compatible"
     },
     {
       "id": "f4faff003667",
@@ -537,15 +183,71 @@
         "line": 1
       },
       "relevant": false,
-      "score": 0.0,
+      "score": 2.0,
       "topic": "SHUM",
-      "reason": "правила: ключевые слова",
-      "tags": [],
+      "reason": "Бытовой комментарий к фото, без мнения или оценки",
+      "tags": [
+        "быт",
+        "отпуск",
+        "фото"
+      ],
       "summary": "Красота, конечно. Но подъезд к скале не организован",
-      "engine": "rules-fallback"
+      "engine": "llm:openai_compatible"
     },
     {
-      "id": "4d675939fe1f",
+      "id": "daccad0769c8",
+      "source": "instagram",
+      "person": "Илья Варламов",
+      "platform": "instagram",
+      "url": "https://www.instagram.com/reel/CmGV-X-jX8h/",
+      "title": "",
+      "author": "",
+      "published": "",
+      "kind": "caption",
+      "text": "👉🏻Видео на YouTube - Пхукет: цены, полиция, депортация | Жизнь ...",
+      "meta": {
+        "manual": true,
+        "line": 9
+      },
+      "relevant": false,
+      "score": 2.0,
+      "topic": "SHUM",
+      "reason": "Реклама/призыв к просмотру без мнения, бытовой контент",
+      "tags": [
+        "реклама",
+        "призыв"
+      ],
+      "summary": "Видео на YouTube - Пхукет: цены, полиция, депортация | Жизнь в Таиланде, дайвинг, экспаты и русская кухня",
+      "engine": "llm:openai_compatible"
+    },
+    {
+      "id": "286f59149001",
+      "source": "instagram",
+      "person": "Илья Варламов",
+      "platform": "instagram",
+      "url": "https://www.instagram.com/reel/Coez-fWjHy4/",
+      "title": "",
+      "author": "",
+      "published": "",
+      "kind": "caption",
+      "text": "👉🏻Видео на YouTube - Пхукет: цены, полиция, депортация | Жизнь в Таиланде, дайвинг, экспаты и русская кухня",
+      "meta": {
+        "manual": true,
+        "line": 10
+      },
+      "relevant": false,
+      "score": 2.0,
+      "topic": "SHUM",
+      "reason": "Реклама/призыв к просмотру без мнения, бытовой контент",
+      "tags": [
+        "реклама",
+        "призыв"
+      ],
+      "summary": "Видео на YouTube - Пхукет: цены, полиция, депортация | Жизнь в Таиланде, дайвинг, экспаты и русская кухня",
+      "engine": "llm:openai_compatible"
+    },
+    {
+      "id": "a9fc8b8993a1",
       "source": "instagram",
       "person": "Илья Варламов",
       "platform": "instagram",
@@ -554,7 +256,7 @@
       "author": "",
       "published": "",
       "kind": "caption",
-      "text": "Новое видео из Цюриха уже на канале Varlamov Travel, не пропустите!",
+      "text": "5 самый жесткий! Новый тревел из Сингапура смотрите на YouTube-канале Varlamov Travel.",
       "meta": {
         "manual": true,
         "line": 4
@@ -562,10 +264,14 @@
       "relevant": false,
       "score": 0.0,
       "topic": "SHUM",
-      "reason": "правила: ключевые слова",
-      "tags": [],
-      "summary": "Новое видео из Цюриха уже на канале Varlamov Travel, не пропустите!",
-      "engine": "rules-fallback"
+      "reason": "Рекламный заголовок без мнения",
+      "tags": [
+        "реклама",
+        "youtube",
+        "сингапур"
+      ],
+      "summary": "5 самый жесткий! Новый тревел из Сингапура смотрите на YouTube-канале Varlamov Travel.",
+      "engine": "llm:openai_compatible"
     },
     {
       "id": "f992b98a7b74",
@@ -585,10 +291,14 @@
       "relevant": false,
       "score": 0.0,
       "topic": "SHUM",
-      "reason": "правила: ключевые слова",
-      "tags": [],
+      "reason": "Рекламный заголовок без мнения",
+      "tags": [
+        "реклама",
+        "youtube",
+        "сингапур"
+      ],
       "summary": "5 самый жесткий! Новый тревел из Сингапура смотрите на YouTube-канале Varlamov Travel.",
-      "engine": "rules-fallback"
+      "engine": "llm:openai_compatible"
     },
     {
       "id": "19709308d4d9",
@@ -608,10 +318,13 @@
       "relevant": false,
       "score": 0.0,
       "topic": "SHUM",
-      "reason": "правила: ключевые слова",
-      "tags": [],
+      "reason": "Просто уведомление о видео без контента",
+      "tags": [
+        "youtube",
+        "новость"
+      ],
       "summary": "Чё Происходит #251 на YouTube-канале.",
-      "engine": "rules-fallback"
+      "engine": "llm:openai_compatible"
     }
   ]
 }
