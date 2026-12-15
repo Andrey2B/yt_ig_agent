@@ -131,8 +131,12 @@ jobs:
               if not items:
                   print("::error::data/people.yaml пуст и имя в поле не задано")
                   sys.exit(1)
-          print("people=" + json.dumps(items, ensure_ascii=False))
+          line = "people=" + json.dumps(items, ensure_ascii=False)
+          print(line)
           print("К обходу: " + ", ".join(i["name"] for i in items))
+          # outputs шага — только через $GITHUB_OUTPUT (print в stdout не работает)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as fh:
+              fh.write(line + "\n")
           EOF
 
       - name: Досье по списку (Instagram + YouTube + LLM)
