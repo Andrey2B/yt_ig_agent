@@ -12,6 +12,9 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+from urllib.parse import quote
+
+import requests
 
 from ..core.models import Fragment, WebItem
 from ..core.utils import chunk_text, stable_id
@@ -108,6 +111,58 @@ def _vtt_to_text(vtt: str) -> str:
 
 LAST_ERROR = ""   # "botcheck" | "" — чтобы вызывающий код мог подсказать про cookies
 
+# Публичные Invidious-инстансы: отдают captions API без ботчека плеера.
+# Проверено живым12.2026: yt.chocolatemoo53.com (VTT отдаёт); остальные —
+# запас (инстансы часто падают, порядок имеет значение)
+_INVIDIOUS_HOSTS = ("yt.chocolatemoo53.com", "yewtu.be", "invidious.tiekoetter.com")
+_UA = {"User-Agent": "Mozilla/5.0 (compatible; dossier-agent/1.0)"}
+
+
+def _invidious_transcript(video_url: str) -> tuple[str, str]:
+    """Субтитры через публичные Invidious-инстансы — обход «вы не бот».
+
+    YouTube режет плеер с IP датацентра даже с валидными cookies; инстансы
+    отдают тот же captions API со своей стороны. Возвращает (текст, язык).
+    """
+    m = re.search(r"(?:v=|/shorts/|/embed/|youtu\.be/)([\w-]{11})", video_url)
+    vid = m.group(1) if m else (video_url[-11:] if len(video_url) >= 11 else "")
+    if not vid:
+        return "", ""
+    for host in _INVIDIOUS_HOSTS:
+        base = f"https://{host}/api/v1/captions/{vid}"
+        try:
+            r = requests.get(base, timeout=20, headers=_UA)
+            if r.status_code != 200 or not r.text.lstrip().startswith("{"):
+                continue
+            caps = (r.json() or {}).get("captions") or []
+            if not caps:
+                continue
+
+            def _rank(c: dict) -> int:
+                lc = (c.get("languageCode") or "").lower()
+                lbl = (c.get("label") or "").lower()
+                if lc == "ru" or "русск" in lbl or "russian" in lbl:
+                    return 0
+                if lc == "en" or "english" in lbl:
+                    return 1
+                return 2
+
+            caps.sort(key=_rank)
+            for c in caps[:3]:
+                url = c.get("url") or ""
+                if url.startswith("/"):
+                    url = f"https://{host}{url}"
+                rr = requests.get(url, timeout=30, headers=_UA)
+                if rr.status_code == 200 and ("-->" in rr.text or len(rr.text) > 300):
+                    text = _vtt_to_text(rr.text)
+                    if text:
+                        lang = (c.get("languageCode") or "?")
+                        print(f"  ~ субтитры через Invidious ({host}, {lang}): {len(text)} симв.")
+                        return text, lang
+        except Exception:  # noqa: BLE001 — инстанс умер/закрылся — пробуем следующий
+            continue
+    return "", ""
+
 
 def fetch_transcript(video_url: str, cfg: dict) -> tuple[str, str]:
     """Возвращает (текст субтитров, язык). Пустые строки — если субтитров нет.
@@ -148,6 +203,11 @@ def fetch_transcript(video_url: str, cfg: dict) -> tuple[str, str]:
                                 lines[-1] if lines else "yt-dlp молча не предложил субтитров")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+    # yt-dlp упёрся (ботчек/нет подписей) — пробуем Invidious-инстансы
+    text, lang = _invidious_transcript(video_url)
+    if text:
+        LAST_ERROR = ""  # субтитры получены — напоминание про cookies не нужно
+        return text, lang
     if LAST_ERROR != "botcheck":
         print(f"  ~ субтитры не скачались ({video_url[-11:]}): {last_err[:160]}")
     return "", ""
