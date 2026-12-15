@@ -1,6 +1,8 @@
 filter:
-  batch_size: 8
-  pause_between_batches: 2
+  # батч4 и пауза60с — под бесплатные TPM-лимиты (Groq/ZAI:8-10K токенов/мин):
+  # крупный батч с русскими текстами упирается в минутный потолок →429
+  batch_size: 4
+  pause_between_batches: 60
   min_score: 2
   assign_topics: true
 youtube:

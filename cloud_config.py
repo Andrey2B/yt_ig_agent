@@ -3,8 +3,9 @@
 
 Приоритет:
   0. GROQ_API_KEY         — секрет репозитория; бесплатный Groq, самый быстрый
-     (30 запросов/мин, ~14000/день — на прогон ~150 запросов хватает с запасом);
-     ключ: console.groq.com → API Keys (gsk_...);
+     (с14.12.2026:10-30 запросов/мин,100-1000/день,8K токенов/мин — на прогон
+     ~5 запросов хватает с огромным запасом); ключ: console.groq.com → API Keys
+     (gsk_...); модель: openai/gpt-oss-120b (llama-3.3-70b выключен16.08.2026);
   0b. NVIDIA_API_KEY      — секрет репозитория; бесплатный NVIDIA NIM (40 запросов/мин),
      ключ: build.nvidia.com → API Keys (nvapi-...);
   1. AGENTROUTER_API_KEY  — секрет репозитория; быстрый Agent Router
@@ -95,8 +96,10 @@ def main() -> int:
 
     candidates: list[tuple[str, dict]] = []
     if groq:
-        candidates.append(("Groq (llama-3.3-70b-versatile)", _block(
-            "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", "GROQ_API_KEY")))
+        # llama-3.3-70b-versatile выключен Groq16.08.2026 (free/dev) —
+        # актуальная бесплатная модель: openai/gpt-oss-120b (рекомендация Groq)
+        candidates.append(("Groq (gpt-oss-120b)", _block(
+            "https://api.groq.com/openai/v1", "openai/gpt-oss-120b", "GROQ_API_KEY")))
     if nvidia:
         candidates.append(("NVIDIA NIM (llama-3.3-70b-instruct)", _block(
             "https://integrate.api.nvidia.com/v1", "meta/llama-3.3-70b-instruct", "NVIDIA_API_KEY")))
@@ -114,8 +117,13 @@ def main() -> int:
     candidates.append(("GitHub Models (gpt-4o-mini)", _block(
         "https://models.github.ai/v1", "openai/gpt-4o-mini", "GITHUB_TOKEN")))
 
+    import time as _time
     for name, block in candidates:
         ok, why = _probe(block)
+        if not ok and "429" in why:
+            # минутный лимит может отдать429 на самой пробе — ждём и повторяем
+            _time.sleep(3)
+            ok, why = _probe(block)
         if ok:
             llm["provider"] = "openai_compatible"
             llm["openai_compatible"] = block

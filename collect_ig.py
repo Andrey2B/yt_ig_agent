@@ -103,6 +103,29 @@ def harvest(username: str, passes: int = 2) -> list[dict]:
     return posts
 
 
+
+
+def _dedup_by_caption(lines: list[str]) -> list[str]:
+    """Одинаковая подпись под разными кодами (repost/перезалив) → одна строка.
+
+    Ключ — нормализованные первые55 символов подписи; при коллизии остаётся
+    самая длинная строка (в ней больше контекста).
+    """
+    out: list[str] = []
+    owner: dict[str, int] = {}
+    for line in lines:
+        cap = line.split("\t", 1)[-1] if "\t" in line else line
+        key = re.sub(r"[^\wа-яё]+", " ", cap.lower()).strip()[:55]
+        if not key:
+            out.append(line)
+            continue
+        if key not in owner:
+            owner[key] = len(out)
+            out.append(line)
+        elif len(line) > len(out[owner[key]]):
+            out[owner[key]] = line
+    return out
+
 def _line_key(line: str) -> str:
     """Ключ дедупликации: код поста из ссылки, иначе нормализованная подпись."""
     m = re.search(r"instagram\.com/(?:[A-Za-z0-9_.]+/)?(?:p|reel|tv|reels)/([A-Za-z0-9_-]{8,})", line)
@@ -181,6 +204,7 @@ def main() -> int:
                     continue
                 merged[_line_key(line)] = line
                 old_n += 1
+    old_keys = set(merged)
     for k, line in fresh.items():
         if k in merged:
             # один пост — оставляем более длинную подпись
@@ -188,10 +212,11 @@ def main() -> int:
                 merged[k] = line
         else:
             merged[k] = line
-    added = len(merged) - old_n
+    merged = _dedup_by_caption(list(merged.values()))
+    added = sum(1 for line in merged if _line_key(line) not in old_keys)
 
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(f"# person: {a.name}\n" + "\n".join(merged.values()) + "\n", encoding="utf-8")
+    out.write_text(f"# person: {a.name}\n" + "\n".join(merged) + "\n", encoding="utf-8")
     print(f"OK: новых {len(fresh)}, добавлено {added}, всего {len(merged)} постов → {out}")
     for l in list(fresh.values())[:5]:
         u, t = l.split("\t", 1)

@@ -211,7 +211,7 @@ def _ask_llm(llm: BaseLLM, batch: list[Fragment], split_retry: bool,
         data = llm.chat_json(
             [{"role": "system", "content": SYSTEM_PROMPT},
              {"role": "user", "content": build_user_prompt(payload)}],
-            temperature=0.1, max_tokens=max(2000, 250 * len(batch)),
+            temperature=0.1, max_tokens=max(3000, 250 * len(batch)),
         )
         return _match(batch, data)
     except (LLMError, Exception) as e:  # noqa: BLE001

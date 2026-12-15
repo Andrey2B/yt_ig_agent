@@ -134,8 +134,17 @@ class _Tfidf:
 
 
 def _dot(a, b) -> float:
-    """Косинус (векторы уже нормализованы): dict/dict, list/list (np массив тоже)."""
-    if not a or not b:
+    """Косинус (векторы уже нормализованы): dict/dict, list/list (np массив тоже).
+
+    Осторожно с numpy: `if not np.array(...)` бросает ValueError («truth value
+    is ambiguous») — проверяем длину, а не истинность.
+    """
+    if a is None or b is None:
+        return 0.0
+    try:
+        if len(a) == 0 or len(b) == 0:
+            return 0.0
+    except TypeError:
         return 0.0
     if isinstance(a, dict) and isinstance(b, dict):
         small, big = (a, b) if len(a) <= len(b) else (b, a)
@@ -224,7 +233,7 @@ def assign_topics(scores: dict, by_id: dict, cfg: dict) -> int:
 
     changed = 0
     for s, v in zip(items, text_vecs):
-        if not v:
+        if v is None or len(v) == 0:  # не `not v`: numpy бросает ValueError
             continue
         cur = s.topic
         if cur in NOISE_TOPICS:
