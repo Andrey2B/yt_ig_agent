@@ -7,6 +7,9 @@ from __future__ import annotations
 
 import re
 import time
+import json
+import os
+
 
 from .llm import BaseLLM, LLMError
 from .models import Fragment, Score
@@ -28,12 +31,13 @@ NOISE_PATTERNS = [
     r"^\W*(ах+а+|хах+а+|лол|ок+|да|нет|ммм+|вау+)\W*$",
 ]
 TOPIC_KEYWORDS = {
-    "KINO": r"\b(кино|фильм|сериал|режисс[её]р|акт[её]р|сцен[аы]|монтаж|кадр|сюжет|премьер[аы]|оскар|канн|синема|картина)\w*",
-    "MUZYKA": r"\b(музык|песн|альбом|трек|сингл|артист|групп[аы]|концерт|звук|бит|текст песни|рэп|рок|джаз|поп|лейбл)\w*",
+    "KINO": r"\b(кино|фильм|сериал|режисс[её]р|акт[её]р|монтаж|кадр|сюжет|премьер[аы]|оскар|канн|синема|картина|кинотеатр|прокат|дубляж)\w*",
+    "MUZYKA": r"\b(музык|песн|альбом|трек|сингл|музыкант|певец|певиц|вокал|групп[аы]|концерт|звук|бит|текст песни|рэп|рок|джаз|поп|лейбл)\w*",
     "KULTURA": r"\b(книг|роман|повесть|театр|выставк|искусств|живопис|поэзи|стих|критик|эстетик)\w*",
-    "OBSHCHESTVO": r"\b(обществ|политик|этик|город|образован|власт|закон|граждан|социум)\w*",
-    "PROFESSIYA": r"\b(професси|ремесл|карьер|работ|метод|наставник|обучени|стаж|практик)\w*",
-    "TSENNOSTI": r"\b(ценност|убежден|принцип|мировоззрен|верю|считаю|убеждён|убежден)\w*",
+    "OBSHCHESTVO": r"\b(обществ|политик|этик|город|образован|власт|закон|граждан|социум|войн|кремль|путин|депутат|дума|правительств|пропаган|цензур|эмиграц|меньшинств|дискриминац|насили|коррупц|протест|санкц|нрав|лицемер|элит|сканал|блогер|ютуб|шоу-биз|медиа)\w*",
+    "PROFESSIYA": r"\b(професси|ремесл|карьер|работ|метод|наставник|обучени|стаж|практик|журналист|редактор|телевидени|СМИ|ведущ)\w*",
+    "TSENNOSTI": r"\b(ценност|убежден|убеждён|принцип|мировоззрен|мораль|совесть|нравственн)\w*",
+    "PERSONAL": r"\b(путешеств|отпуск|каникул|пляж|погода|завтрак|ужин|отел|готел|экскурси|достопримечательност|подъезд|быт|досуг|отдых|выходные|селфи)\w*",
 }
 OPINION_MARKERS = (r"\b(считаю|думаю|по-моему|мне кажется|на мой взгляд|убежд[её]н|важно|главн\w*|"
                    r"смысл|ошибк|урок|совет|принцип|позици|понима\w*|понял|для меня|научил\w*|"
@@ -246,8 +250,9 @@ def _assign_topics_llm(llm: BaseLLM, scores: dict, by_id: dict, cfg: dict) -> se
     fcfg = cfg.get("filter", {})
     threshold = float(fcfg.get("threshold", 6.0))
     targets = [s for s in scores.values()
-               if getattr(s, "engine", "") != "skip" and s.id in by_id
-               and s.score >= threshold]
+               if getattr(s, "engine", "") != "skip"
+               and not str(getattr(s, "engine", "")).startswith("cache")
+               and s.id in by_id and s.score >= threshold]
     if not targets:
         return set()
     covered: set[str] = set()
@@ -312,19 +317,53 @@ def filter_fragments(fragments: list[Fragment], cfg: dict, llm: BaseLLM | None,
         scores[f.id] = Score(id=f.id, relevant=False, score=0.0, topic="SHUM",
                              reason=f"короче {min_chars} символов", summary="", engine="skip")
 
+    # кэш оценок: уже оценённый фрагмент не уходит в LLM повторно (токены
+    # экономятся на каждом повторном прогоне); записи живут cache_days, затем
+    # переоцениваются — новая рубрика догоняет старый контент
+    cache_path = cfg.get("_cache_path", "data/cache/scores.json")
+    cache_days = float(fcfg.get("cache_days", 30))
+    cache: dict = {}
+    now = time.time()
+    if cache_path and cache_days > 0:
+        try:
+            with open(cache_path, encoding="utf-8") as fh:
+                cache = json.load(fh) or {}
+        except (OSError, ValueError):
+            cache = {}
+    fresh: list[Fragment] = []
+    n_cached = 0
+    for f in candidates:
+        rec = cache.get(f.id)
+        if (isinstance(rec, dict) and "score" in rec
+                and now - float(rec.get("ts", 0) or 0) <= cache_days * 86400):
+            topic = str(rec.get("topic") or "SHUM").strip().upper()
+            if topic not in TOPICS:
+                topic = "SHUM"
+            ts0 = float(rec.get("ts", now) or now)
+            scores[f.id] = Score(
+                id=f.id, relevant=False, score=float(rec["score"]), topic=topic,
+                reason=str(rec.get("reason") or "")[:160],
+                summary=str(rec.get("summary") or "")[:160],
+                engine=f"cache ({time.strftime('%Y-%m-%d', time.localtime(ts0))})")
+            n_cached += 1
+        else:
+            fresh.append(f)
+    if n_cached:
+        print(f"  ~ кэш оценок: {n_cached} переиспользовано, к LLM: {len(fresh)}")
+
     if llm is not None and candidates:
         llm_name = f"llm:{getattr(llm, 'name', '?')}"
         llm_ok = 0
         n_fallback = 0
         n_repaired = 0
-        total = len(candidates)
+        total = len(fresh)
         pause = float(fcfg.get("pause_between_batches", 0))
         for i in range(0, total, batch_size):
             if i and pause > 0:
                 time.sleep(pause)
             if i and i % (batch_size * 5) == 0:
                 print(f"  … оценено {i} из {total} фрагментов")
-            batch = candidates[i:i + batch_size]
+            batch = fresh[i:i + batch_size]
             got = _ask_llm(llm, batch, split_retry, f"батч {i // batch_size + 1}",
                            raise_on_fail=not allow_rules_fallback)
             for f in batch:
@@ -367,9 +406,11 @@ def filter_fragments(fragments: list[Fragment], cfg: dict, llm: BaseLLM | None,
         if n_repaired:
             print(f"  ↻ переспрошено и исправлено противоречивых оценок: {n_repaired}")
         if n_fallback:
-            print(f"  ! внимание: {n_fallback} из {len(candidates)} фрагментов оценены правилами "
+            print(f"  ! внимание: {n_fallback} из {len(fresh)} фрагментов оценены правилами "
                   f"(LLM не дала по ним ответа) — в scores.csv это engine=rules-fallback")
-        if llm_ok == 0:
+        if not fresh and n_cached:
+            engine = f"{llm_name} (все оценки из кэша)"
+        elif llm_ok == 0:
             cause = f": {_LAST_LLM_ERR}" if _LAST_LLM_ERR else ""
             engine = f"rules-fallback (LLM не дала пригодного ответа{cause})"
         elif n_fallback:
@@ -383,8 +424,10 @@ def filter_fragments(fragments: list[Fragment], cfg: dict, llm: BaseLLM | None,
         if err:
             # причина из build_llm/пинга — видна в шапке досье без журнала
             engine = f"rules (LLM недоступна: {err[:110]})"
-        for f in candidates:
+        for f in fresh:
             scores[f.id] = score_by_rules(f)
+        if not fresh and n_cached:
+            engine = "cache (все оценки из кэша)"
 
     # темы: отдельный LLM-проход (полный текст + рубрикатор с границами) →
     # страховка семантикой на непокрытых (в rules-режиме семантика делает всё)
@@ -399,6 +442,27 @@ def filter_fragments(fragments: list[Fragment], cfg: dict, llm: BaseLLM | None,
             assign_topics(scores, by_id, cfg, only_ids=set(scores) - covered)
         except Exception as e:  # noqa: BLE001 — классификация тем не должна ронять прогон
             print(f"  ~ уточнение тем пропущено: {type(e).__name__}: {e}")
+
+    # сохраняем кэш: для кэшированных записей ts НЕ продлеваем (иначе
+    # переоценка по30д никогда не наступит), свежие — получают now
+    if cache_path and cache_days > 0:
+        try:
+            for s in scores.values():
+                if s.engine == "skip":
+                    continue
+                prev = cache.get(s.id)
+                if isinstance(prev, dict) and str(s.engine).startswith("cache"):
+                    ts = float(prev.get("ts", now) or now)
+                else:
+                    ts = now
+                cache[s.id] = {"score": s.score, "topic": s.topic,
+                               "reason": (s.reason or "")[:160],
+                               "summary": (s.summary or "")[:160], "ts": ts}
+            os.makedirs(os.path.dirname(cache_path) or ".", exist_ok=True)
+            with open(cache_path, "w", encoding="utf-8") as fh:
+                json.dump(cache, fh, ensure_ascii=False)
+        except Exception as e:  # noqa: BLE001
+            print(f"  ~ кэш не сохранён: {type(e).__name__}: {e}")
 
     ordered: list[Score] = []
     for f in fragments:

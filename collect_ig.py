@@ -184,6 +184,7 @@ def main() -> int:
 
     # слияние с уже лежащим файлом: облако КОПИТ посты, а не перезаписывает их
     out = Path(a.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
     merged: dict[str, str] = {}
     old_n = 0
     if out.exists():
