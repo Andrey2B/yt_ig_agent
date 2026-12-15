@@ -10,6 +10,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 from ..core.models import Fragment, WebItem
@@ -126,10 +127,12 @@ def fetch_transcript(video_url: str, cfg: dict) -> tuple[str, str]:
     if not ycfg.get("player_client"):
         attempts.append(base + ["--extractor-args", "youtube:player_client=tv,web_safari"])
 
+    last_err = ""
     for args in attempts:
         tmp = tempfile.mkdtemp(prefix="yt_subs_")
         try:
             res = _run(args + ["-o", os.path.join(tmp, "%(id)s.%(ext)s")], timeout=300)
+            out = (res.stderr or "") + "\n" + (res.stdout or "")
             vtts = sorted(Path(tmp).glob("*.vtt"))
             if vtts:
                 vtts.sort(key=lambda p: (0 if ".ru" in p.name else 1, -p.stat().st_size))
@@ -137,10 +140,16 @@ def fetch_transcript(video_url: str, cfg: dict) -> tuple[str, str]:
                 text = _vtt_to_text(chosen.read_text(encoding="utf-8", errors="ignore"))
                 lang = "ru" if ".ru" in chosen.name else ("en" if ".en" in chosen.name else "?")
                 return text, lang
-            if "Sign in to confirm" in (res.stderr or "") + (res.stdout or ""):
+            if "Sign in to confirm" in out:
                 LAST_ERROR = "botcheck"
+            if not vtts:
+                lines = [l.strip() for l in out.splitlines() if l.strip()]
+                last_err = next((l for l in lines if "ERROR" in l),
+                                lines[-1] if lines else "yt-dlp молча не предложил субтитров")
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+    if LAST_ERROR != "botcheck":
+        print(f"  ~ субтитры не скачались ({video_url[-11:]}): {last_err[:160]}")
     return "", ""
 
 
@@ -420,6 +429,7 @@ def collect_youtube(person: str, query: str, cfg: dict, url: str | None = None,
 
         transcript, lang = manual_transcript if (manual_transcript and url) else ("", "")
         if not transcript:
+            time.sleep(1.5)  # YouTube режет частые запросы плеера с одного IP
             transcript, lang = fetch_transcript(vurl, cfg)
             if LAST_ERROR == "botcheck" and not transcript:
                 print("  ! YouTube требует подтверждения «вы не бот» (частое на серверных/VPN-IP). "
