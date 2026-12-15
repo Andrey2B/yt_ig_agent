@@ -1,11 +1,14 @@
 name: Проверка LLM-ключей
 
 # Ручной запуск: вкладка Actions → «Проверка LLM-ключей» → Run workflow.
-# Пробует каждый сохранённый ключ одним запросом (max_tokens=1) и печатает
-# вердикт: «проверена, отвечает» либо причину отказа. ~15 секунд, без досье.
+# Печатает вердикты всех ключей и ТЕЛА ответов провайдеров (~30 секунд).
 
 on:
   workflow_dispatch:
+
+permissions:
+  contents: read
+  models: read
 
 jobs:
   check:
@@ -20,7 +23,7 @@ jobs:
       - name: Установка PyYAML
         run: pip install pyyaml
 
-      - name: Проба провайдеров (Groq → NVIDIA → Agent Router → Z.AI → GitHub Models)
+      - name: Проба провайдеров (вердикты cloud_config)
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
@@ -28,3 +31,34 @@ jobs:
           ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python cloud_config.py
+
+      - name: Groq — диагностика (список моделей + каждая бесплатная модель)
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+        run: |
+          if [ -z "$GROQ_API_KEY" ]; then echo "секрета GROQ_API_KEY НЕТ"; exit 0; fi
+          echo "── GET /models (какие модели доступны ключу) ──"
+          curl -s -o /tmp/m.json -w "HTTP %{http_code}\n" --max-time 20 \
+            https://api.groq.com/openai/v1/models \
+            -H "Authorization: Bearer $GROQ_API_KEY"
+          head -c 500 /tmp/m.json; echo
+          for M in openai/gpt-oss-120b openai/gpt-oss-20b qwen/qwen3.8-27b; do
+            echo "── chat: $M ──"
+            curl -s -o /tmp/c.json -w "HTTP %{http_code}\n" --max-time 30 -X POST \
+              https://api.groq.com/openai/v1/chat/completions \
+              -H "Content-Type: application/json" \
+              -H "Authorization: Bearer $GROQ_API_KEY" \
+              -d "{\"model\":\"$M\",\"messages\":[{\"role\":\"user\",\"content\":\"1\"}],\"max_tokens\":1}"
+            head -c 400 /tmp/c.json; echo
+          done
+
+      - name: GitHub Models — жив ли ещё (эндпоинт /inference)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          curl -s -o /tmp/g.json -w "HTTP %{http_code}\n" --max-time 20 -X POST \
+            "https://models.github.ai/inference/chat/completions" \
+            -H "Content-Type: application/json" \
+            -H "Authorization: Bearer $GITHUB_TOKEN" \
+            -d '{"model":"openai/gpt-4o-mini","messages":[{"role":"user","content":"1"}],"max_tokens":1}'
+          head -c 400 /tmp/g.json; echo
