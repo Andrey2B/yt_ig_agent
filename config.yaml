@@ -3,6 +3,11 @@ filter:
   batch_size: 8        # фрагментов в одном запросе к LLM
   pause_between_batches: 2  # секунд между батчами
   min_score: 2
+  # семантическое уточнение тем (косинус текста к описаниям тем, core/topics.py):
+  # тему из LLM исправляем только при явном перевесе; SHUM/PERSONAL не трогаем.
+  # Бэкенд: sentence-transformers если установлен, иначе TF-IDF (без зависимостей).
+  assign_topics: true
+  # topic_margin: 0.06   # порог перевеса (дефолт бэкенда: ST 0.04, TF-IDF 0.05)
 
 # ===== ВИДЕО (YouTube) =====
 youtube:

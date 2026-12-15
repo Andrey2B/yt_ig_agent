@@ -11,6 +11,7 @@ import time
 from .llm import BaseLLM, LLMError
 from .models import Fragment, Score
 from .rubric import REPAIR_NOTE, SYSTEM_PROMPT, TOPICS, build_user_prompt
+from .topics import assign_topics
 
 # ── Эвристики для fallback-режима ────────────────────────────────────────────
 NOISE_PATTERNS = [
@@ -319,6 +320,12 @@ def filter_fragments(fragments: list[Fragment], cfg: dict, llm: BaseLLM | None,
             raise LLMError("LLM не подключена, а фолбэк на правила запрещён")
         for f in candidates:
             scores[f.id] = score_by_rules(f)
+
+    # семантическое уточнение тем: косинус текста к описаниям тем (core/topics.py)
+    try:
+        assign_topics(scores, by_id, cfg)
+    except Exception as e:  # noqa: BLE001 — классификация тем не должна ронять прогон
+        print(f"  ~ уточнение тем пропущено: {type(e).__name__}: {e}")
 
     ordered: list[Score] = []
     for f in fragments:
