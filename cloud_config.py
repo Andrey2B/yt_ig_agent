@@ -12,10 +12,9 @@
      (в консоли должен быть поднят лимит токена: 编辑 → 额度 ≥ $20, иначе
       прогон упрётся в $1 и уйдёт на правила);
   2. ZAI_API_KEY          — секрет репозитория; бесплатный GLM, стабильно;
-  3. GitHub Models        — вообще без секретов: GITHUB_TOKEN самого workflow,
-     если эндпоинт models.github.ai жив (проверяется шагом выше);
-  4. иначе                — без LLM: агент честно отработает на правилах
-     (engine=rules в шапке досье).
+  3. иначе                — без LLM: агент честно отработает на правилах
+     (engine=rules в шапке досье). GitHub Models больше в списке — сервис
+     закрыт30.07.2026.
 """
 from __future__ import annotations
 
@@ -62,13 +61,22 @@ def _probe(block: dict, timeout: int = 25) -> tuple[bool, str]:
         block["base_url"].rstrip("/") + "/chat/completions",
         data=_json.dumps(payload).encode("utf-8"), method="POST",
         headers={"Content-Type": "application/json",
+                 "Accept": "application/json",
+                 # стандартный Python-urllib UA режется WAF Groq (403 при живом
+                 # ключе — проверено: у groq-sdk/curl проходит)
+                 "User-Agent": "dossier-agent/1.0 (yt_ig_agent probe)",
                  "Authorization": f"Bearer {key}",
                  **(block.get("extra_headers") or {})})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             body = r.read(4000).decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
-        return False, f"HTTP {e.code}"
+        # тело ответа — это диагноз (Groq:401=ключ,403=доступ к модели и т.п.)
+        try:
+            detail = e.read(400).decode("utf-8", "replace").replace("\n", " ")[:160]
+        except Exception:  # noqa: BLE001
+            detail = ""
+        return False, f"HTTP {e.code} {detail}".strip()
     except Exception as e:  # noqa: BLE001
         return False, f"{type(e).__name__}: {str(e)[:50]}"
     # живой ответ = JSON с choices; WAF-страница или заглушка с HTTP200 — не годится
@@ -96,10 +104,14 @@ def main() -> int:
 
     candidates: list[tuple[str, dict]] = []
     if groq:
-        # llama-3.3-70b-versatile выключен Groq16.08.2026 (free/dev) —
-        # актуальная бесплатная модель: openai/gpt-oss-120b (рекомендация Groq)
-        candidates.append(("Groq (gpt-oss-120b)", _block(
-            "https://api.groq.com/openai/v1", "openai/gpt-oss-120b", "GROQ_API_KEY")))
+        # llama-3.3-70b выключен Groq16.08.2026 (free/dev); пробуем все три
+        # бесплатные модели по порядку — какая отвечает, та и выигрывает
+        # (некоторые аккаунты получают403 на конкретную модель)
+        # qwen первый: проверено (блокнот пользователя) — возвращает контент;
+        # gpt-oss — reasoning, при маленьком max_tokens отвечает пусто
+        for gm in ("qwen/qwen3.8-27b", "openai/gpt-oss-20b", "openai/gpt-oss-120b"):
+            candidates.append((f"Groq ({gm})", _block(
+                "https://api.groq.com/openai/v1", gm, "GROQ_API_KEY")))
     if nvidia:
         candidates.append(("NVIDIA NIM (llama-3.3-70b-instruct)", _block(
             "https://integrate.api.nvidia.com/v1", "meta/llama-3.3-70b-instruct", "NVIDIA_API_KEY")))
@@ -113,9 +125,8 @@ def main() -> int:
         candidates.append(("Z.AI (glm-4.7-flash)", _block(
             "https://api.z.ai/api/paas/v4", "glm-4.7-flash", "ZAI_API_KEY",
             extra={"extra_params": {"thinking": {"type": "disabled"}}})))
-    # GitHub Models — всегда последний кандидат: без секретов, решит сама проба
-    candidates.append(("GitHub Models (gpt-4o-mini)", _block(
-        "https://models.github.ai/v1", "openai/gpt-4o-mini", "GITHUB_TOKEN")))
+    # GitHub Models УДАЛЁН: полностью закрыт30.07.2026 (changelog github.blog),
+    # эндпоинт отвечает заглушкой «OK». Резерв — только секреты выше.
 
     import time as _time
     for name, block in candidates:
