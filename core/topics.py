@@ -206,7 +206,8 @@ def _embed(profiles: dict[str, list[str]], texts: list[str], fcfg: dict):
     return pv, tv, float(fcfg.get("topic_margin", 0.05))
 
 
-def assign_topics(scores: dict, by_id: dict, cfg: dict) -> int:
+def assign_topics(scores: dict, by_id: dict, cfg: dict,
+                  only_ids: set | None = None) -> int:
     """Уточняет topic у оценок косинусным сходством с профилями тем.
 
     Правила применения:
@@ -221,7 +222,8 @@ def assign_topics(scores: dict, by_id: dict, cfg: dict) -> int:
         return 0
     threshold = float(fcfg.get("threshold", 6.0))
     items = [s for s in scores.values()
-             if getattr(s, "engine", "") != "skip" and s.id in by_id]
+             if getattr(s, "engine", "") != "skip" and s.id in by_id
+             and (only_ids is None or s.id in only_ids)]
     if not items:
         return 0
     texts = [(by_id[s.id].text or "") for s in items]

@@ -10,7 +10,8 @@ import time
 
 from .llm import BaseLLM, LLMError
 from .models import Fragment, Score
-from .rubric import REPAIR_NOTE, SYSTEM_PROMPT, TOPICS, build_user_prompt
+from .rubric import (REPAIR_NOTE, SYSTEM_PROMPT, TOPIC_ASSIGN_SYSTEM, TOPICS,
+                      build_user_prompt)
 from .topics import assign_topics
 
 # последняя ошибка LLM — попадает в строку движка досье, чтобы причина
@@ -235,6 +236,59 @@ def _ask_llm(llm: BaseLLM, batch: list[Fragment], split_retry: bool,
         return {}
 
 
+def _assign_topics_llm(llm: BaseLLM, scores: dict, by_id: dict, cfg: dict) -> set[str]:
+    """Назначает темы отдельным проходом: LLM видит полный текст, причину оценки
+    и рубрикатор с границами — точнее, чем тема «на бегу» в том же батче скоринга.
+
+    Возвращает id, подтверждённые LLM (их семантика больше не трогает).
+    Шумовые/невалидные ответы не применяются — их доделает семантика.
+    """
+    fcfg = cfg.get("filter", {})
+    threshold = float(fcfg.get("threshold", 6.0))
+    targets = [s for s in scores.values()
+               if getattr(s, "engine", "") != "skip" and s.id in by_id
+               and s.score >= threshold]
+    if not targets:
+        return set()
+    covered: set[str] = set()
+    changed = 0
+    chunk = 30
+    for i in range(0, len(targets), chunk):
+        part = targets[i:i + chunk]
+        lines = []
+        for s in part:
+            f = by_id[s.id]
+            lines.append(f"---\nid: {s.id}\nтекст: {(f.text or '')[:500]}\n"
+                         f"причина оценки: {(s.reason or '')[:120]}")
+        try:
+            data = llm.chat_json(
+                [{"role": "system", "content": TOPIC_ASSIGN_SYSTEM},
+                 {"role": "user",
+                  "content": "Определи тему фрагментов:\n\n" + "\n".join(lines)}],
+                temperature=0.0, max_tokens=max(600, 30 * len(part)))
+        except Exception as e:  # noqa: BLE001
+            print(f"  ~ LLM-проход тем не удался ({str(e)[:80]}) — доделает семантика")
+            break
+        mapping: dict = {}
+        if isinstance(data, dict):
+            mapping = {str(k): str(v) for k, v in data.items()}
+        elif isinstance(data, list):
+            for it in data:
+                if isinstance(it, dict) and "id" in it and "topic" in it:
+                    mapping[str(it["id"])] = str(it["topic"])
+        for s in part:
+            t = (mapping.get(s.id) or "").strip().upper()
+            if t in TOPICS and t not in ("SHUM", "PERSONAL"):
+                if s.topic != t:
+                    changed += 1
+                s.topic = t
+                covered.add(s.id)
+    if covered:
+        extra = f", исправлено: {changed}" if changed else ""
+        print(f"  ~ темы назначены LLM-проходом: {len(covered)}{extra}")
+    return covered
+
+
 def filter_fragments(fragments: list[Fragment], cfg: dict, llm: BaseLLM | None,
                      allow_rules_fallback: bool = True) -> tuple[list[Score], str]:
     """Возвращает (список Score в исходном порядке, имя движка).
@@ -332,11 +386,19 @@ def filter_fragments(fragments: list[Fragment], cfg: dict, llm: BaseLLM | None,
         for f in candidates:
             scores[f.id] = score_by_rules(f)
 
-    # семантическое уточнение тем: косинус текста к описаниям тем (core/topics.py)
-    try:
-        assign_topics(scores, by_id, cfg)
-    except Exception as e:  # noqa: BLE001 — классификация тем не должна ронять прогон
-        print(f"  ~ уточнение тем пропущено: {type(e).__name__}: {e}")
+    # темы: отдельный LLM-проход (полный текст + рубрикатор с границами) →
+    # страховка семантикой на непокрытых (в rules-режиме семантика делает всё)
+    if fcfg.get("assign_topics", True):
+        covered: set = set()
+        if llm is not None and not engine.startswith("rules"):
+            try:
+                covered = _assign_topics_llm(llm, scores, by_id, cfg)
+            except Exception as e:  # noqa: BLE001
+                print(f"  ~ LLM-проход тем пропущен: {type(e).__name__}: {e}")
+        try:
+            assign_topics(scores, by_id, cfg, only_ids=set(scores) - covered)
+        except Exception as e:  # noqa: BLE001 — классификация тем не должна ронять прогон
+            print(f"  ~ уточнение тем пропущено: {type(e).__name__}: {e}")
 
     ordered: list[Score] = []
     for f in fragments:
