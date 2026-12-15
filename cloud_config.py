@@ -2,6 +2,11 @@
 """Выбор LLM для облачного прогона (GitHub Actions) → правка config.yaml.
 
 Приоритет:
+  0. GROQ_API_KEY         — секрет репозитория; бесплатный Groq, самый быстрый
+     (30 запросов/мин, ~14000/день — на прогон ~150 запросов хватает с запасом);
+     ключ: console.groq.com → API Keys (gsk_...);
+  0b. NVIDIA_API_KEY      — секрет репозитория; бесплатный NVIDIA NIM (40 запросов/мин),
+     ключ: build.nvidia.com → API Keys (nvapi-...);
   1. AGENTROUTER_API_KEY  — секрет репозитория; быстрый Agent Router
      (в консоли должен быть поднят лимит токена: 编辑 → 额度 ≥ $20, иначе
       прогон упрётся в $1 и уйдёт на правила);
@@ -39,11 +44,23 @@ def main() -> int:
     cfg = yaml.safe_load(CFG.read_text(encoding="utf-8"))
     llm = cfg.setdefault("llm", {})
 
+    groq = os.environ.get("GROQ_API_KEY", "").strip()
+    nvidia = os.environ.get("NVIDIA_API_KEY", "").strip()
     ar = os.environ.get("AGENTROUTER_API_KEY", "").strip()
     zai = os.environ.get("ZAI_API_KEY", "").strip()
     gh_ok = os.environ.get("GH_MODELS_OK", "").strip()
 
-    if ar:
+    if groq:
+        llm["provider"] = "openai_compatible"
+        llm["openai_compatible"] = _block(
+            "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", "GROQ_API_KEY")
+        print("LLM: Groq (llama-3.3-70b-versatile)")
+    elif nvidia:
+        llm["provider"] = "openai_compatible"
+        llm["openai_compatible"] = _block(
+            "https://integrate.api.nvidia.com/v1", "meta/llama-3.3-70b-instruct", "NVIDIA_API_KEY")
+        print("LLM: NVIDIA NIM (llama-3.3-70b-instruct)")
+    elif ar:
         llm["provider"] = "openai_compatible"
         llm["openai_compatible"] = _block(
             "https://agentrouter.org/v1", "deepseek-v4.1-flash", "AGENTROUTER_API_KEY",

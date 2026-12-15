@@ -618,8 +618,19 @@ def _yandex_fetch(query: str) -> str:
     return _fetch_serp("yandex", "https://yandex.ru/search/", {"text": query})
 
 
-# порядок: сначала движки, которые у российского домашнего IP обычно живы
-ENGINES = ("bing", "bing_rss", "google", "ddg", "yandex", "yahoo")
+def _jina_ddg_fetch(query: str) -> str:
+    """ddg-выдача через r.jina.ai: другой IP → капча DuckDuckGo не срабатывает."""
+    from urllib.parse import urlencode
+    page = _jina_fetch("https://html.duckduckgo.com/html/?" + urlencode({"q": query}))
+    LAST_FETCH["jina_ddg"] = "через r.jina.ai" if page else "пусто/отказ"
+    return page
+
+
+# порядок: в облаке google/ddg/yandex упираются в капчу Azure-IP, bing не
+# отдаёт результатов по site:instagram.com с датацентров, поэтому yahoo
+# (живой с IP GitHub Actions) и jina_ddg (ddg через r.jina.ai — другой IP,
+# капча обходится; проверено:4 кода с одного запроса) идут раньше них
+ENGINES = ("bing", "bing_rss", "yahoo", "jina_ddg", "google", "ddg", "yandex")
 ANTIBOT_RE = re.compile(r"captcha|unusual traffic|anomaly-detection"
                         r"|/sorry/|Enable JavaScript and cookies"
                         r"|bots use DuckDuckGo|complete the following challenge"
@@ -628,14 +639,24 @@ ANTIBOT_RE = re.compile(r"captcha|unusual traffic|anomaly-detection"
 
 def _engine_queries(engine: str, username: str) -> list[dict]:
     site = f"site:instagram.com/{username}"
+    # целевые пути: site: без пути отдаёт ПРОФИЛЬ (ig>0, кодов0 — беда14.12),
+    # а /reel/ и /p/ под профилем — это сами посты с кодами в выдаче
+    paths = [{"q": f"site:instagram.com/{username}/reel/"},
+             {"q": f"site:instagram.com/{username}/p/"}]
     if engine in ("bing", "bing_rss"):
-        return [{"q": site}, {"q": f"{site} reel"}, {"q": site, "mkt": "en-US"},
-                {"q": f"{username} instagram"}]
+        return [{"q": site}, {"q": f"{site} reel"}, *paths,
+                {"q": site, "mkt": "en-US"}, {"q": f"{username} instagram"}]
     if engine == "yahoo":
-        # yahoo — единственный движок, отвечающий с IP GitHub Actions: больше запросов
-        return [{"q": site}, {"q": f"{site} reel"}, {"q": site, "b": 11},
-                {"q": site, "b": 21}, {"q": f"{username} instagram"}]
-    return [{"q": site}, {"q": f"{site} reel"}]
+        # yahoo живёт с IP GitHub Actions, но site:-запросы подряд может резать
+        # HTTP500 — ниже повтор с паузой; поэтому запросов побольше
+        return [{"q": site}, {"q": f"{site} reel"}, *paths,
+                {"q": site, "b": 11}, {"q": f"{username} instagram"}]
+    if engine == "jina_ddg":
+        # ddg напрямую с датацентра = капча202, через r.jina.ai — рабочая выдача
+        return [{"q": site}, {"q": f"{site} reel"}, *paths,
+                {"q": f"{username} instagram"}]
+    # капченые движки (Azure-IP): не тратим на них много запросов
+    return [{"q": site}, {"q": f"{site} reel"}, paths[0]]
 
 
 def _engine_fetch(engine: str, p: dict) -> str:
@@ -652,6 +673,8 @@ def _engine_fetch(engine: str, p: dict) -> str:
         return _ddg_fetch(q)
     if engine == "yandex":
         return _yandex_fetch(q)
+    if engine == "jina_ddg":
+        return _jina_ddg_fetch(q)
     return ""
 
 
@@ -675,6 +698,10 @@ def _engine_posts(engine: str, username: str) -> list[dict]:
     dbg = []
     for idx, p in enumerate(_engine_queries(engine, username), 1):
         html_page = _engine_fetch(engine, p)
+        if engine == "yahoo" and "500" in LAST_FETCH.get(engine, ""):
+            # yahoo любит отдать500 подряд на site:-запросах — ждём и повторяем
+            time.sleep(2.5)
+            html_page = _engine_fetch(engine, p)
         if not html_page:
             dbg.append(LAST_FETCH.get(engine, "нет ответа"))
             continue
