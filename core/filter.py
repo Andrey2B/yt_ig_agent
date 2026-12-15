@@ -325,6 +325,10 @@ def filter_fragments(fragments: list[Fragment], cfg: dict, llm: BaseLLM | None,
     else:
         if not allow_rules_fallback:
             raise LLMError("LLM не подключена, а фолбэк на правила запрещён")
+        err = str(cfg.get("_llm_error", "")).strip()
+        if err:
+            # причина из build_llm/пинга — видна в шапке досье без журнала
+            engine = f"rules (LLM недоступна: {err[:110]})"
         for f in candidates:
             scores[f.id] = score_by_rules(f)
 

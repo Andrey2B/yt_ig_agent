@@ -208,6 +208,7 @@ def _try_llm(cfg: dict, provider: str | None):
         llm = build_llm(cfg, provider)
     except LLMError as e:
         print(f"  ! {e}")
+        cfg["_llm_error"] = str(e)[:160]  # причина попадёт в строку движка досье
         return None
     # пинг: жёсткая ошибка (ключ/запрос) = нет смысла продолжать;
     # временная (429/5xx/обрыв) — идём в основной прогон, там будут повторы
@@ -218,6 +219,7 @@ def _try_llm(cfg: dict, provider: str | None):
         msg = str(e)
         if any(k in msg for k in ("401", "403", "отказала", "400")):
             print(f"  ! LLM отклонила ключ или запрос: {e}")
+            cfg["_llm_error"] = f"пинг: {msg[:140]}"
             return None
         print(f"  ! Пинг не прошёл ({msg[:90]}) — попробую в основном проходе")
         return llm
