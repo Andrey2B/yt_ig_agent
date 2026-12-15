@@ -39,7 +39,11 @@ jobs:
           cache: pip
 
       - name: Установка зависимостей
-        run: pip install -r requirements.txt
+        run: |
+          pip install -r requirements.txt
+          # TLS-имперсонация для yt-dlp: без неё YouTube может молча
+          # отдавать список видео без субтитров на серверных IP
+          pip install curl_cffi || echo "curl_cffi не встал — без имперсонации"
 
       - name: Проба GitHub Models (бесплатный LLM, без секретов)
         env:
