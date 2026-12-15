@@ -38,12 +38,28 @@ jobs:
           python-version: "3.11"
           cache: pip
 
+      - name: Кэш модели тем (HuggingFace)
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/huggingface
+          key: hf-topics-multilingual-minilm-v1
+
       - name: Установка зависимостей
         run: |
           pip install -r requirements.txt
           # TLS-имперсонация для yt-dlp: без неё YouTube может молча
           # отдавать список видео без субтитров на серверных IP
-          pip install curl_cffi || echo "curl_cffi не встал — без имперсонации"
+          if pip install curl_cffi; then
+            echo "curl_cffi установлен: $(pip show curl_cffi | sed -n 's/^Version: //p')"
+          else
+            echo "curl_cffi НЕ ВСТАЛ — yt-dlp работает без имперсонации"
+          fi
+          # семантика тем: эмбеддинги для косинусной классификации рубрик
+          if pip install sentence-transformers; then
+            echo "sentence-transformers установлен — темы будут семантическими"
+          else
+            echo "sentence-transformers НЕ ВСТАЛ — темы по TF-IDF (тоже работает)"
+          fi
 
       - name: Проба GitHub Models (бесплатный LLM, без секретов)
         env:
@@ -75,10 +91,20 @@ jobs:
           if [ -n "$YT_COOKIES_TXT" ]; then
             printf '%s\n' "$YT_COOKIES_TXT" > data/cookies_yt.txt
             echo "YT_COOKIES=data/cookies_yt.txt" >> "$GITHUB_ENV"
-            echo "YouTube cookies подключены: data/cookies_yt.txt"
+            echo "YouTube cookies: файл записан"
+            echo "  первая строка: $(head -n1 data/cookies_yt.txt)"
+            echo "  строк всего: $(wc -l < data/cookies_yt.txt)"
+            echo "  записей youtube.com: $(grep -c 'youtube.com' data/cookies_yt.txt || true)"
+            echo "  авторизационных (__Secure-1PSID): $(grep -c '__Secure-1PSID' data/cookies_yt.txt || true)"
+            if head -n5 data/cookies_yt.txt | grep -q $'\t'; then
+              echo "  формат: табуляция на месте, yt-dlp прочитает"
+            else
+              echo "  формат: ТАБУЛЯЦИИ НЕТ (это JSON или пробелы?) — yt-dlp не прочитает файл!"
+              echo "  Пересоздай секрет: в расширении кнопка Export (не Copy/JSON), вставь весь текст."
+            fi
           else
-            echo "Секрета YT_COOKIES нет — YouTube может отдать капчу:"
-            echo "поиск вернёт мало видео, субтитры не скачают (1 видео / 0 субтитров)."
+            echo "Секрета YT_COOKIES НЕТ — создай его: Settings - Secrets - New secret,"
+            echo "имя YT_COOKIES, значение = содержимое cookies.txt из браузера (см. README)."
           fi
 
       - name: Сбор постов Instagram
