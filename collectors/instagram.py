@@ -797,6 +797,22 @@ def collect_instagram(person: str, username: str, cfg: dict) -> tuple[dict, list
         if n_enr:
             print(f"  ↗ полные подписи из instagram.com: {n_enr}/{len(posts)}")
 
+    # один и тот же пост приходит двумя кодами (repost/перезалив): подписи после
+    # обогащения уже полные — склеиваем по тексту, иначе дубль в досье
+    if len(posts) > 1:
+        seen: set[str] = set()
+        deduped: list[dict] = []
+        for p_ in posts:
+            key = re.sub(r"[^\wа-яё]+", " ", (p_.get("caption") or "").lower()).strip()[:55]
+            if key and key in seen:
+                continue
+            if key:
+                seen.add(key)
+            deduped.append(p_)
+        if len(deduped) != len(posts):
+            print(f"  ~ дубли подписей сняты: {len(posts)} → {len(deduped)}")
+            posts = deduped
+
     items, fragments = [], []
     for p in posts[:max_posts]:
         url = p.get("url") or f"https://www.instagram.com/{username}/"

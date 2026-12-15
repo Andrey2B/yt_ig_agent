@@ -40,6 +40,49 @@ def _block(base_url: str, model: str, env: str, extra: dict | None = None) -> di
     return block
 
 
+def _probe(block: dict, timeout: int = 25) -> tuple[bool, str]:
+    """Пробный запрос (max_tokens=1): жив ли провайдер — ключ, квота, модель.
+
+    Без проверки мёртвый провайдер (например, исчерпанная квота Agent Router)
+    выбирался бы первым и весь прогон уходил на правила.
+    """
+    import json as _json
+    import urllib.error
+    import urllib.request
+    env = block.get("api_key_env", "")
+    key = (os.environ.get(env, "") or "").strip() if env else ""
+    if env and env != "GITHUB_TOKEN" and not key:
+        return False, f"нет ключа {env}"
+    payload = {"model": block["model"],
+               "messages": [{"role": "user", "content": "1"}],
+               "max_tokens": 1, "temperature": 0}
+    payload.update(block.get("extra_params") or {})
+    req = urllib.request.Request(
+        block["base_url"].rstrip("/") + "/chat/completions",
+        data=_json.dumps(payload).encode("utf-8"), method="POST",
+        headers={"Content-Type": "application/json",
+                 "Authorization": f"Bearer {key}",
+                 **(block.get("extra_headers") or {})})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            body = r.read(4000).decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        return False, f"HTTP {e.code}"
+    except Exception as e:  # noqa: BLE001
+        return False, f"{type(e).__name__}: {str(e)[:50]}"
+    # живой ответ = JSON с choices; WAF-страница или заглушка с HTTP200 — не годится
+    # (проверено: Agent Router за Aliyun WAF отдаёт HTML с кодом200)
+    try:
+        data = _json.loads(body)
+        if isinstance(data, dict) and data.get("choices"):
+            return True, "ok"
+        err = data.get("error") if isinstance(data, dict) else None
+        msg = str(err.get("message", ""))[:60] if isinstance(err, dict) else body[:40]
+        return False, f"ответ без choices: {msg}"
+    except ValueError:
+        return False, f"не-JSON ответ: {body[:40]!r}"
+
+
 def main() -> int:
     cfg = yaml.safe_load(CFG.read_text(encoding="utf-8"))
     llm = cfg.setdefault("llm", {})
@@ -50,43 +93,42 @@ def main() -> int:
     zai = os.environ.get("ZAI_API_KEY", "").strip()
     gh_ok = os.environ.get("GH_MODELS_OK", "").strip()
 
+    candidates: list[tuple[str, dict]] = []
     if groq:
-        llm["provider"] = "openai_compatible"
-        llm["openai_compatible"] = _block(
-            "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", "GROQ_API_KEY")
-        print("LLM: Groq (llama-3.3-70b-versatile)")
-    elif nvidia:
-        llm["provider"] = "openai_compatible"
-        llm["openai_compatible"] = _block(
-            "https://integrate.api.nvidia.com/v1", "meta/llama-3.3-70b-instruct", "NVIDIA_API_KEY")
-        print("LLM: NVIDIA NIM (llama-3.3-70b-instruct)")
-    elif ar:
-        llm["provider"] = "openai_compatible"
-        llm["openai_compatible"] = _block(
+        candidates.append(("Groq (llama-3.3-70b-versatile)", _block(
+            "https://api.groq.com/openai/v1", "llama-3.3-70b-versatile", "GROQ_API_KEY")))
+    if nvidia:
+        candidates.append(("NVIDIA NIM (llama-3.3-70b-instruct)", _block(
+            "https://integrate.api.nvidia.com/v1", "meta/llama-3.3-70b-instruct", "NVIDIA_API_KEY")))
+    if ar:
+        candidates.append(("Agent Router (deepseek-v4.1-flash)", _block(
             "https://agentrouter.org/v1", "deepseek-v4.1-flash", "AGENTROUTER_API_KEY",
-            extra={
-                "extra_params": {"thinking": {"type": "disabled"}},
-                "extra_headers": {"User-Agent": "codex_cli_rs/0.149.1",
-                                  "originator": "codex_cli_rs"},
-            })
-        print("LLM: Agent Router (deepseek-v4.1-flash)")
-    elif zai:
-        llm["provider"] = "openai_compatible"
-        llm["openai_compatible"] = _block(
+            extra={"extra_params": {"thinking": {"type": "disabled"}},
+                   "extra_headers": {"User-Agent": "codex_cli_rs/0.149.1",
+                                     "originator": "codex_cli_rs"}})))
+    if zai:
+        candidates.append(("Z.AI (glm-4.7-flash)", _block(
             "https://api.z.ai/api/paas/v4", "glm-4.7-flash", "ZAI_API_KEY",
-            extra={"extra_params": {"thinking": {"type": "disabled"}}})
-        print("LLM: Z.AI (glm-4.7-flash)")
-    elif gh_ok:
-        llm["provider"] = "openai_compatible"
-        llm["openai_compatible"] = _block(
-            "https://models.github.ai/v1", "openai/gpt-4o-mini", "GITHUB_TOKEN")
-        print("LLM: GitHub Models (gpt-4o-mini)")
-    else:
-        print("LLM: секретов нет и GitHub Models не ответил — прогон пойдёт "
-              "на правилах (engine=rules). Добавь ZAI_API_KEY: "
-              "репозиторий → Settings → Secrets and variables → Actions → New "
-              "repository secret.")
-        return 0
+            extra={"extra_params": {"thinking": {"type": "disabled"}}})))
+    # GitHub Models — всегда последний кандидат: без секретов, решит сама проба
+    candidates.append(("GitHub Models (gpt-4o-mini)", _block(
+        "https://models.github.ai/v1", "openai/gpt-4o-mini", "GITHUB_TOKEN")))
+
+    for name, block in candidates:
+        ok, why = _probe(block)
+        if ok:
+            llm["provider"] = "openai_compatible"
+            llm["openai_compatible"] = block
+            print(f"LLM: {name} — проверена, отвечает")
+            CFG.write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False),
+                           encoding="utf-8")
+            return 0
+        print(f"  ~ LLM {name} не прошла проверку ({why}) — пробую следующую")
+
+    print("LLM: ни один провайдер не ответил (все ключи/квоты/эндпоинты) — "
+          "прогон пойдёт на правилах (engine=rules).")
+    return 0
+
 
     CFG.write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False),
                    encoding="utf-8")

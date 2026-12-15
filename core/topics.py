@@ -2,8 +2,8 @@
 
 LLM назначает тему в том же батче, что и балл, и на списках торопится
 (Япония про демографию уезжает в «Культуру», реклама тура — в «Общество»).
-Здесь каждый фрагмент сравнивается с описаниями ВСЕХ тем по косинусу, и при
-явном перевесе тема исправляется. Шум (SHUM/PERSONAL) из LLM не трогаем:
+Здесь каждый фрагмент сравнивается с фразами ВСЕХ тем по косинусу (тема =
+максимум по своим формулировкам), и при явном перевесе тема исправляется. Шум (SHUM/PERSONAL) из LLM не трогаем:
 рекламу она видит целиком по тексту, косинус различает только слова.
 
 Эмбеддинги (два бэкенда, автоматический выбор):
@@ -170,10 +170,9 @@ def _embed_st(profiles: dict[str, list[str]], texts: list[str]):
         import numpy as np
         pv: dict[str, object] = {}
         for topic, phrases in profiles.items():
-            arr = model.encode(phrases, normalize_embeddings=True)
-            mean = np.mean(arr, axis=0)
-            norm = float(np.linalg.norm(mean)) or 1.0
-            pv[topic] = mean / norm
+            # каждая фраза отдельным вектором: тема оценивается по ЛУЧШЕЙ
+            # формулировке (центроид на длинных текстах размывался)
+            pv[topic] = list(model.encode(phrases, normalize_embeddings=True))
         tv = list(model.encode(texts, normalize_embeddings=True))
         return pv, tv
     except Exception:  # noqa: BLE001
@@ -193,7 +192,7 @@ def _embed(profiles: dict[str, list[str]], texts: list[str], fcfg: dict):
     # TF-IDF: словарь из профилей + текстов, чтобы совпадали термины
     docs = [_tokenize(" ".join(p)) for p in profiles.values()] + [_tokenize(t) for t in texts]
     tfidf = _Tfidf(docs)
-    pv = {t: tfidf.vec(_tokenize(" ".join(p))) for t, p in profiles.items()}
+    pv = {t: [tfidf.vec(_tokenize(ph)) for ph in p] for t, p in profiles.items()}
     tv = [tfidf.vec(_tokenize(t)) for t in texts]
     return pv, tv, float(fcfg.get("topic_margin", 0.05))
 
@@ -230,22 +229,33 @@ def assign_topics(scores: dict, by_id: dict, cfg: dict) -> int:
         cur = s.topic
         if cur in NOISE_TOPICS:
             continue  # шум из LLM сохраняем
-        sims = {t: _dot(v, pv) for t, pv in prof_vecs.items()}
+        sims = {t: max((_dot(v, ph) for ph in pvs), default=0.0)
+                for t, pvs in prof_vecs.items()}
         best = max(sims, key=sims.get)
         if best == cur:
             continue
-        others = [t for t in sims if t != best]
-        second = max(others, key=lambda t: sims[t]) if others else cur
-        gain = sims[best] - sims[second]
-        if gain < margin:
-            continue  # перевеса нет — тема неясна, оставляем LLM
         if best in NOISE_TOPICS:
+            # в шум: сравниваем с ВТОРЫМ местом (уверенно ли шум впереди)
+            others = [t for t in sims if t != best]
+            second = max(others, key=lambda t: sims[t]) if others else cur
+            gain = sims[best] - sims[second]
             if s.score < threshold and gain >= margin:
                 s.topic = best
                 changed += 1
         else:
-            s.topic = best
-            changed += 1
+            # контент → контент: уходим с текущей темы, если лучшая заметно
+            # впереди, сама не пустая и текущая текстом не подтверждена.
+            # Гонка со вторым местом вредила: на длинных текстах «Ценности»
+            # цепляли «смысл» и блокировали верное исправление (Япония
+            # оставалась «Музыкой»)
+            lead = sims[best] - sims.get(cur, 0.0)
+            # трогаем только если ТЕКУЩАЯ тема текстом не подтверждается:
+            # подтверждённую тему не перетаскиваем на соседнюю лишь потому,
+            # что та чуть впереди (защита от метаний на границе)
+            if (sims.get(cur, 0.0) < margin and sims[best] >= margin
+                    and lead >= margin):
+                s.topic = best
+                changed += 1
     if changed:
         print(f"  ~ темы уточнены семантикой (косинус к описаниям тем): {changed}")
     return changed

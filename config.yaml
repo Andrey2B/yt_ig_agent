@@ -1,78 +1,29 @@
-# ===== ФИЛЬТР =====
 filter:
-  batch_size: 8        # фрагментов в одном запросе к LLM
-  pause_between_batches: 2  # секунд между батчами
+  batch_size: 8
+  pause_between_batches: 2
   min_score: 2
-  # семантическое уточнение тем (косинус текста к описаниям тем, core/topics.py):
-  # тему из LLM исправляем только при явном перевесе; SHUM/PERSONAL не трогаем.
-  # Бэкенд: sentence-transformers если установлен, иначе TF-IDF (без зависимостей).
   assign_topics: true
-  # topic_margin: 0.06   # порог перевеса (дефолт бэкенда: ST 0.04, TF-IDF 0.05)
-
-# ===== ВИДЕО (YouTube) =====
 youtube:
-  # Способ загрузки субтитров: yt-dlp (рекомендуется) | youtube-transcript-api | auto
-  # yt-dlp качает субтитры напрямую и не зависит от региона/IP.
-  # youtube-transcript-api иногда блокируется IP-адресом (недоступно в регионе).
   fetcher: yt-dlp
-  # Порядок проб: yt-dlp → youtube-transcript-api → авто-генерация (auto)
-  fallback: [yt-dlp, youtube-transcript-api, auto]
-  # Разрешённые домены ссылок в списке каналов (анти-флуд): youtube.com и
-  # youtube-nocookie.com. Любые другие ссылки в списке игнорируются.
-  allowed_domains: [youtube.com, www.youtube.com, youtube-nocookie.com]
-
-# ===== LLM (фильтр дублей и оценка тем) =====
+  fallback:
+  - yt-dlp
+  - youtube-transcript-api
+  - auto
+  allowed_domains:
+  - youtube.com
+  - www.youtube.com
+  - youtube-nocookie.com
 llm:
-  # Провайдер: ollama | gigachat | openai_compatible
   provider: openai_compatible
-
-  # ---- Agent Router (agentrouter.org) ----
-  # Регистрация через GitHub, токен sk-... в консоли (添加令牌).
-  # Баланс: $100 новому + $25/день за вход в консоль (签到).
-  # ~$0.0023 за запрос → полный прогон (~100 запросов) ≈ $0.23.
-  # ВАЖНО: панель пускает только «своих» клиентов (проверка User-Agent
-  # ДО проверки ключа) — заголовки extra_headers трогать нельзя,
-  # иначе401 unauthorized client detected.
   openai_compatible:
     base_url: https://agentrouter.org/v1
     model: deepseek-v4.1-flash
     api_key_env: AGENTROUTER_API_KEY
-    api_key_file: "~/.dossier_agent_agentrouter.key"
+    api_key_file: ''
     max_retries: 4
-    # DeepSeek V4.1: thinking включён по умолчанию → размышления съедают
-    # max_tokens, в content приходит пусто — гасим (проверено:200, content есть)
     extra_params:
-      thinking: {type: disabled}
-    # Фингерпринт Codex CLI — обход анти-бота Agent Router (проверено:200)
+      thinking:
+        type: disabled
     extra_headers:
       User-Agent: codex_cli_rs/0.149.1
       originator: codex_cli_rs
-
-  # ---- ЗАПАСНОЙ ВАРИАНТ: Z.AI (platform.z.ai, регистрация с картой) ----
-  # Для переключения: раскомментируйте блок ниже и закомментируйте agent router.
-  # Ключ: ZAI_API_KEY (файл ~/.dossier_agent_zai.key).
-  # openai_compatible:
-  #   base_url: https://api.z.ai/api/paas/v4
-  #   model: glm-4.7-flash
-  #   api_key_env: ZAI_API_KEY
-  #   api_key_file: "~/.dossier_agent_zai.key"
-  #   max_retries: 4
-  #   extra_params:
-  #     thinking: {type: disabled}
-
-  # ---- Ollama (офлайн, без ключей, но качество ниже) ----
-  # provider: ollama
-  # ollama:
-  #   host: http://127.0.0.1:11434
-  #   model: qwen2.5:7b-instruct
-  #   timeout: 180
-  #   num_ctx: 8192
-
-  # ---- Другие провайдеры (для справки) ----
-  # DeepSeek официальный: https://api.deepseek.com/v1 (модель deepseek-flash,
-  #   env DEEPSEEK_API_KEY) — из РФ открыт, но платный: грант $0.50 истёк,
-  #   пополнение только ин. картой (проверено: HTTP402 insufficient_balance)
-  # Groq: https://api.groq.com/openai/v1 (модель llama-3.3-70b-versatile,
-  #   env GROQ_API_KEY) — из РФ закрыт (проверено: HTTP403 Forbidden = гео-блок)
-  # GigaChat (Сбер): https://api-giga.sberbank.ru/v1 (env GIGACHAT_AUTH_KEY)
-  # Яндекс Алиса: ПОЛЬЗОВАТЕЛЬ ЯВНО ЗАПРЕТИЛ — не использовать

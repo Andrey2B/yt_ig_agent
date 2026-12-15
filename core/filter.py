@@ -13,6 +13,10 @@ from .models import Fragment, Score
 from .rubric import REPAIR_NOTE, SYSTEM_PROMPT, TOPICS, build_user_prompt
 from .topics import assign_topics
 
+# последняя ошибка LLM — попадает в строку движка досье, чтобы причина
+# rules-fallback была видна БЕЗ чтения журнала прогона
+_LAST_LLM_ERR = ""
+
 # ── Эвристики для fallback-режима ────────────────────────────────────────────
 NOISE_PATTERNS = [
     r"\b(классно|отлично|хорошо|супер|чудесно)\s+(отдохнул|провёл|провел|посидели|погуляли)",
@@ -211,6 +215,8 @@ def _ask_llm(llm: BaseLLM, batch: list[Fragment], split_retry: bool,
         )
         return _match(batch, data)
     except (LLMError, Exception) as e:  # noqa: BLE001
+        global _LAST_LLM_ERR
+        _LAST_LLM_ERR = str(e)[:140]
         if _is_dead(e):
             if raise_on_fail:
                 raise LLMError(str(e)) from e
@@ -310,7 +316,8 @@ def filter_fragments(fragments: list[Fragment], cfg: dict, llm: BaseLLM | None,
             print(f"  ! внимание: {n_fallback} из {len(candidates)} фрагментов оценены правилами "
                   f"(LLM не дала по ним ответа) — в scores.csv это engine=rules-fallback")
         if llm_ok == 0:
-            engine = "rules-fallback (LLM не дала пригодного ответа)"
+            cause = f": {_LAST_LLM_ERR}" if _LAST_LLM_ERR else ""
+            engine = f"rules-fallback (LLM не дала пригодного ответа{cause})"
         elif n_fallback:
             engine = f"{llm_name} (правилами: {n_fallback})"
         else:
