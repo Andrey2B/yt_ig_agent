@@ -36,7 +36,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 120   # первый прогон (полная оценка) бывает >55 мин —55 убивало job
+    timeout-minutes: 180   # сбор ~10 видео + оценка ~500 фрагментов с паузами
     steps:
       - uses: actions/checkout@v4
 
