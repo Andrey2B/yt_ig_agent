@@ -198,7 +198,7 @@ jobs:
             for i in 1 2 3; do
               git push && break
               echo "push отклонён, пробую подтянуть изменения ($i)"
-              git pull --rebase origin main && sleep 3
+              git pull --rebase --autostash origin main && sleep 3
             done
           fi
 
