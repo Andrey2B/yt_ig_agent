@@ -24,7 +24,7 @@ REPO_DEFAULT = "Andrey2B/yt_ig_agent"
 TOKEN_FILE = Path.home() / ".dossier_agent_gh.token"
 API = "https://api.github.com"
 WORKFLOW = "dossier.yml"
-RUN_TIMEOUT = 45 * 60        # облако: сбор + YouTube + LLM
+RUN_TIMEOUT = 100 * 60       # облако: сбор + YouTube + LLM (первый прогон >55 мин)
 POLL_EVERY = 15
 
 
@@ -107,7 +107,7 @@ def dispatch(repo: str, token: str, name: str, ig: str) -> None:
         raise SystemExit(f"Не удалось отправить прогон: {msg}") from e
 
 
-def wait_run(repo: str, token: str, since: str) -> dict:
+def wait_run(repo: str, token: str, since: str) -> bool:
     """Ждём появления свежего запуска dossier и его завершения."""
     list_url = f"{API}/repos/{repo}/actions/runs?per_page=15&event=workflow_dispatch"
     deadline = time.time() + RUN_TIMEOUT
@@ -139,13 +139,15 @@ def wait_run(repo: str, token: str, since: str) -> dict:
             last = line
         if status == "completed":
             if conclusion == "success":
-                return run
+                return True
             raise SystemExit(
                 f"Прогон в облаке завершился: {conclusion}.\n"
                 f"Журнал: {run.get('html_url', '')}")
         time.sleep(POLL_EVERY)
-    raise SystemExit("Не дождался завершения за 45 минут — журнал: "
-                     f"https://github.com/{repo}/actions")
+    print("Прогон НЕ закончился за 100 минут, но ОН ЗАПУЩЕН и продолжается.")
+    print(f"Дождись результата в журнале: https://github.com/{repo}/actions")
+    print("Досье появится в репозитории (data/out/...) после завершения.")
+    return False
 
 
 def fetch_dossier(repo: str, name: str, dest: Path) -> str:
@@ -188,7 +190,8 @@ def main() -> int:
     dispatch(a.repo, token, a.name, a.ig)
     print("Отправлено. Сбор + YouTube + LLM в облаке обычно занимает 5–30 минут, жду…")
 
-    wait_run(a.repo, token, since)
+    if not wait_run(a.repo, token, since):
+        return 0
 
     dest = Path("data") / "out" / "last" / "dossier.md"
     text = fetch_dossier(a.repo, a.name, dest)
