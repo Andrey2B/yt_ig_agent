@@ -502,8 +502,9 @@ def collect_youtube(person: str, query: str, cfg: dict, url: str | None = None,
         desc = v.get("description") or ""
         vid_key = vid or stable_id(person, vurl)
 
+        vfr: list[Fragment] = []
         if desc.strip():
-            fragments.append(Fragment(
+            vfr.append(Fragment(
                 id=stable_id(vid_key, "description"), source="youtube", person=person,
                 platform="youtube", url=vurl, title=title, author=author,
                 published=published, kind="description", text=desc[:6000],
@@ -511,13 +512,14 @@ def collect_youtube(person: str, query: str, cfg: dict, url: str | None = None,
             ))
         if not transcript.strip():
             print(f"  ~ нет субтитров: {title[:60]} ({vurl})")
+            fragments.extend(vfr)
             continue
         transcript = clean_transcript(transcript)
 
         qa = split_qa(transcript)
         if qa:
             for i, (q, a) in enumerate(qa):
-                fragments.append(Fragment(
+                vfr.append(Fragment(
                     id=stable_id(vid_key, "qa", str(i)), source="youtube", person=person,
                     platform="youtube", url=vurl, title=title, author=author,
                     published=published, kind="answer",
@@ -526,13 +528,29 @@ def collect_youtube(person: str, query: str, cfg: dict, url: str | None = None,
                 ))
         else:
             for i, ch in enumerate(chunk_text(transcript, 900)):
-                fragments.append(Fragment(
+                vfr.append(Fragment(
                     id=stable_id(vid_key, "tr", str(i)), source="youtube", person=person,
                     platform="youtube", url=vurl, title=title, author=author,
                     published=published, kind="transcript", text=ch,
                     meta={"video_id": vid, "lang": lang, "part": i},
                 ))
-        print(f"  + {title[:70]} — фрагментов: {len([f for f in fragments if f.meta.get('video_id') == vid])}")
+        # кап: одно интервью не должно давать145+ кусков — прогон с ними
+        # не укладывается ни в лимит времени, ни в лимиты LLM
+        cap = int(ycfg.get("max_fragments_per_video", 45) or 0)
+        n0 = len(vfr)
+        if cap and n0 > cap:
+            keep_desc = [f for f in vfr if f.kind == "description"]
+            rest = [f for f in vfr if f.kind != "description"]
+            need = max(0, cap - len(keep_desc))
+            if not need:
+                rest = []
+            elif len(rest) > need:
+                step = len(rest) / need
+                rest = [rest[int(k * step)] for k in range(need)]  # равномерно по всему видео
+            vfr = keep_desc + rest
+            print(f"  ~ кап фрагментов: {title[:56]} — {n0} → {len(vfr)}")
+        fragments.extend(vfr)
+        print(f"  + {title[:70]} — фрагментов: {len(vfr)}")
     if skipped_irrelevant:
         print(f"  ~ пропущено {skipped_irrelevant} видео, не относящихся к «{person}» (нет имени в названии/канале/описании)")
     return items, fragments

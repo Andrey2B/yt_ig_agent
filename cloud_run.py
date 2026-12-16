@@ -24,7 +24,7 @@ REPO_DEFAULT = "Andrey2B/yt_ig_agent"
 TOKEN_FILE = Path.home() / ".dossier_agent_gh.token"
 API = "https://api.github.com"
 WORKFLOW = "dossier.yml"
-RUN_TIMEOUT = 100 * 60       # облако: сбор + YouTube + LLM (первый прогон >55 мин)
+RUN_TIMEOUT = 170 * 60       # облако: сбор + YouTube + LLM (job-лимит180 мин)
 POLL_EVERY = 15
 
 
@@ -144,7 +144,7 @@ def wait_run(repo: str, token: str, since: str) -> bool:
                 f"Прогон в облаке завершился: {conclusion}.\n"
                 f"Журнал: {run.get('html_url', '')}")
         time.sleep(POLL_EVERY)
-    print("Прогон НЕ закончился за 100 минут, но ОН ЗАПУЩЕН и продолжается.")
+    print("Прогон НЕ закончился за 170 минут, но ОН ЗАПУЩЕН и продолжается.")
     print(f"Дождись результата в журнале: https://github.com/{repo}/actions")
     print("Досье появится в репозитории (data/out/...) после завершения.")
     return False

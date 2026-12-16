@@ -354,6 +354,32 @@ def filter_fragments(fragments: list[Fragment], cfg: dict, llm: BaseLLM | None,
     if n_cached:
         print(f"  ~ кэш оценок: {n_cached} переиспользовано, к LLM: {len(fresh)}")
 
+    def _save_cache() -> None:
+        """Пишет кэш на диск. Вызывается после каждых ~20 фрагментов и в конце:
+        обрыв (таймаут/сеть) не съедает уже оцененное — следующий прогон продолжит."""
+        if not (cache_path and cache_days > 0):
+            return
+        try:
+            for s in scores.values():
+                if s.engine == "skip":
+                    continue
+                prev = cache.get(s.id)
+                if isinstance(prev, dict) and str(s.engine).startswith("cache"):
+                    ts = float(prev.get("ts", now) or now)
+                else:
+                    ts = now
+                prev_eng = str(prev.get("engine", "")) if isinstance(prev, dict) else ""
+                cache[s.id] = {"score": s.score, "topic": s.topic,
+                               "reason": (s.reason or "")[:160],
+                               "summary": (s.summary or "")[:160], "ts": ts,
+                               "engine": (prev_eng if str(s.engine).startswith("cache")
+                                          else s.engine)}
+            os.makedirs(os.path.dirname(cache_path) or ".", exist_ok=True)
+            with open(cache_path, "w", encoding="utf-8") as fh:
+                json.dump(cache, fh, ensure_ascii=False)
+        except Exception as e:  # noqa: BLE001
+            print(f"  ~ кэш не сохранён: {type(e).__name__}: {e}")
+
     if llm is not None and candidates:
         llm_name = f"llm:{getattr(llm, 'name', '?')}"
         llm_ok = 0
@@ -366,6 +392,7 @@ def filter_fragments(fragments: list[Fragment], cfg: dict, llm: BaseLLM | None,
                 time.sleep(pause)
             if i and i % (batch_size * 5) == 0:
                 print(f"  … оценено {i} из {total} фрагментов")
+                _save_cache()  # инкрементально: обрыв не теряет сделанное
             batch = fresh[i:i + batch_size]
             got = _ask_llm(llm, batch, split_retry, f"батч {i // batch_size + 1}",
                            raise_on_fail=not allow_rules_fallback)
@@ -446,29 +473,8 @@ def filter_fragments(fragments: list[Fragment], cfg: dict, llm: BaseLLM | None,
         except Exception as e:  # noqa: BLE001 — классификация тем не должна ронять прогон
             print(f"  ~ уточнение тем пропущено: {type(e).__name__}: {e}")
 
-    # сохраняем кэш: для кэшированных записей ts НЕ продлеваем (иначе
-    # переоценка по30д никогда не наступит), свежие — получают now
-    if cache_path and cache_days > 0:
-        try:
-            for s in scores.values():
-                if s.engine == "skip":
-                    continue
-                prev = cache.get(s.id)
-                if isinstance(prev, dict) and str(s.engine).startswith("cache"):
-                    ts = float(prev.get("ts", now) or now)
-                else:
-                    ts = now
-                prev_eng = str(prev.get("engine", "")) if isinstance(prev, dict) else ""
-                cache[s.id] = {"score": s.score, "topic": s.topic,
-                               "reason": (s.reason or "")[:160],
-                               "summary": (s.summary or "")[:160], "ts": ts,
-                               "engine": (prev_eng if str(s.engine).startswith("cache")
-                                          else s.engine)}
-            os.makedirs(os.path.dirname(cache_path) or ".", exist_ok=True)
-            with open(cache_path, "w", encoding="utf-8") as fh:
-                json.dump(cache, fh, ensure_ascii=False)
-        except Exception as e:  # noqa: BLE001
-            print(f"  ~ кэш не сохранён: {type(e).__name__}: {e}")
+    # финальное сохранение (темы после assign_topics уже выставлены)
+    _save_cache()
 
     ordered: list[Score] = []
     for f in fragments:

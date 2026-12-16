@@ -6,6 +6,10 @@ filter:
   pause_between_batches: 30
   min_score: 2
   assign_topics: true
+collect:
+  youtube:
+    max_fragments_per_video: 45   # кап кусков с одного видео (145+ не влезают в прогон)
+
 youtube:
   fetcher: yt-dlp
   fallback:
