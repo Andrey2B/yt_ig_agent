@@ -218,7 +218,7 @@ class OpenAICompatLLM(BaseLLM):
                    "temperature": temperature, "max_tokens": max_tokens}
         payload.update(self.extra_params)
         last: LLMError | None = None
-        #4 попытки:429 у бесплатных тарифов лечится длинной паузой (15/30/45с),
+        #4 попытки:429 у бесплатных тарифов лечится длинной паузой (30/60/90с),
         # обрывы связи и5xx — короткой;401/403 — без повторов
         for attempt in range(4):
             try:
@@ -238,7 +238,7 @@ class OpenAICompatLLM(BaseLLM):
             if r.status_code == 429 or r.status_code >= 500:
                 last = LLMError(f"LLM ответила {r.status_code}: {r.text[:200]}")
                 if attempt < 3:
-                    time.sleep(15 * (attempt + 1) if r.status_code == 429
+                    time.sleep(30 * (attempt + 1) if r.status_code == 429
                               else 3 * (attempt + 1))
                     continue
                 raise last
@@ -259,6 +259,34 @@ class OpenAICompatLLM(BaseLLM):
         raise last if last else LLMError("LLM: неизвестная ошибка")
 
 
+class RotatingLLM(BaseLLM):
+    """Несколько моделей по очереди: лимит429/мёртвая модель → следующая."""
+
+    def __init__(self, llms: list):
+        self.llms = [x for x in llms if x]
+        first = str(getattr(self.llms[0], "model", "?")) if self.llms else "?"
+        self.name = first + (f"(+{len(self.llms) - 1})" if len(self.llms) > 1 else "")
+
+    def chat(self, messages: list[dict], temperature: float = 0.1,
+             max_tokens: int = 1200) -> str:
+        if len(self.llms) == 1:
+            return self.llms[0].chat(messages, temperature=temperature,
+                                     max_tokens=max_tokens)
+        last: Exception | None = None
+        for i, sub in enumerate(self.llms):
+            mt = max_tokens
+            if "gpt-oss" in str(getattr(sub, "model", "")):
+                mt = max(mt, 8000)  # reasoning съедает лимит на «мысли»
+            try:
+                return sub.chat(messages, temperature=temperature, max_tokens=mt)
+            except LLMError as e:
+                last = e
+                if i + 1 < len(self.llms):
+                    print(f"  ↻ {getattr(sub, 'model', '?')} недоступна "
+                          f"({str(e)[:60]}) → пробую резерв")
+        raise last if last else LLMError("нет доступных моделей LLM")
+
+
 def build_llm(cfg: dict, force_provider: str | None = None) -> BaseLLM:
     llm_cfg = cfg.get("llm", {})
     prov = force_provider or llm_cfg.get("provider", "ollama")
@@ -273,9 +301,18 @@ def build_llm(cfg: dict, force_provider: str | None = None) -> BaseLLM:
         return GigaChatLLM(g.get("auth_url"), g.get("api_url"), g.get("model", "GigaChat"))
     if prov == "openai_compatible":
         o = llm_cfg.get("openai_compatible", {})
-        return OpenAICompatLLM(o.get("base_url", ""), o.get("model", ""),
-                               o.get("api_key_env", "OPENAI_COMPAT_API_KEY"),
-                               api_key_file=o.get("api_key_file", ""),
-                               extra_params=o.get("extra_params"),
-                               extra_headers=o.get("extra_headers"))
+        primary = OpenAICompatLLM(o.get("base_url", ""), o.get("model", ""),
+                                  o.get("api_key_env", "OPENAI_COMPAT_API_KEY"),
+                                  api_key_file=o.get("api_key_file", ""),
+                                  extra_params=o.get("extra_params"),
+                                  extra_headers=o.get("extra_headers"))
+        fbs = []
+        for fb in (llm_cfg.get("fallbacks") or []):
+            fbs.append(OpenAICompatLLM(
+                fb.get("base_url", ""), fb.get("model", ""),
+                fb.get("api_key_env", "OPENAI_COMPAT_API_KEY"),
+                api_key_file=fb.get("api_key_file", ""),
+                extra_params=fb.get("extra_params"),
+                extra_headers=fb.get("extra_headers")))
+        return RotatingLLM([primary, *fbs]) if fbs else primary
     raise LLMError(f"Неизвестный провайдер LLM: {prov}")

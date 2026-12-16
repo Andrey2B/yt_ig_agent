@@ -335,6 +335,9 @@ def filter_fragments(fragments: list[Fragment], cfg: dict, llm: BaseLLM | None,
     for f in candidates:
         rec = cache.get(f.id)
         if (isinstance(rec, dict) and "score" in rec
+                # правила-заменитель — не приговор: при следующем прогоне
+                # отдаём фрагмент LLM, если лимиты позволят — он переоценит
+                and rec.get("engine") != "rules-fallback"
                 and now - float(rec.get("ts", 0) or 0) <= cache_days * 86400):
             topic = str(rec.get("topic") or "SHUM").strip().upper()
             if topic not in TOPICS:
@@ -455,9 +458,12 @@ def filter_fragments(fragments: list[Fragment], cfg: dict, llm: BaseLLM | None,
                     ts = float(prev.get("ts", now) or now)
                 else:
                     ts = now
+                prev_eng = str(prev.get("engine", "")) if isinstance(prev, dict) else ""
                 cache[s.id] = {"score": s.score, "topic": s.topic,
                                "reason": (s.reason or "")[:160],
-                               "summary": (s.summary or "")[:160], "ts": ts}
+                               "summary": (s.summary or "")[:160], "ts": ts,
+                               "engine": (prev_eng if str(s.engine).startswith("cache")
+                                          else s.engine)}
             os.makedirs(os.path.dirname(cache_path) or ".", exist_ok=True)
             with open(cache_path, "w", encoding="utf-8") as fh:
                 json.dump(cache, fh, ensure_ascii=False)

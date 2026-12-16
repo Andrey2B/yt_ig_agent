@@ -129,7 +129,7 @@ def main() -> int:
     # эндпоинт отвечает заглушкой «OK». Резерв — только секреты выше.
 
     import time as _time
-    for name, block in candidates:
+    for idx, (name, block) in enumerate(candidates):
         ok, why = _probe(block)
         if not ok and "429" in why:
             # минутный лимит может отдать429 на самой пробе — ждём и повторяем
@@ -138,7 +138,15 @@ def main() -> int:
         if ok:
             llm["provider"] = "openai_compatible"
             llm["openai_compatible"] = block
-            print(f"LLM: {name} — проверена, отвечает")
+            # резерв для ротации при429/лимитах: остальные кандидаты с живым
+            # ключом в env (проба не тратится — их проверит сама ротация)
+            rest = [b for _, b in candidates[idx + 1:]
+                    if os.environ.get(str(b.get("api_key_env", "")), "").strip()]
+            if rest:
+                llm["fallbacks"] = rest
+                print(f"LLM: {name} — проверена, отвечает; резерв: {len(rest)} моделей")
+            else:
+                print(f"LLM: {name} — проверена, отвечает")
             CFG.write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False),
                            encoding="utf-8")
             return 0
