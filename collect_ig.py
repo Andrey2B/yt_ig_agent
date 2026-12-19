@@ -179,7 +179,29 @@ def main() -> int:
         fresh[_line_key(f"{url}\t{cap}")] = f"{url}\t{cap}"
 
     if not fresh:
-        print("::error::Новых постов не собрано — посмотрите диагностику выше")
+        # новые посты не пришли (движки пустые/капча) — но если сохранённый
+        # файл для этого же человека есть, прогон не роняем: досье соберётся
+        # на вчерашних постах, свежие догоним в следующем запуске
+        outp = Path(a.out)
+        saved, person_ok = 0, True
+        if outp.exists():
+            raw = outp.read_text(encoding="utf-8").splitlines()
+            existing_person = ""
+            for line in raw[:10]:
+                if line.lower().startswith("# person:"):
+                    existing_person = line.split(":", 1)[1].strip()
+                    break
+                if line.strip() and not line.startswith("#"):
+                    break
+            saved = sum(1 for l in raw if l.strip() and not l.startswith("#"))
+            person_ok = (not existing_person
+                         or existing_person.lower() == a.name.strip().lower())
+        if saved and person_ok:
+            print(f"⚠ новых постов нет (движки сегодня пустые) — сохранённые не трогаю: "
+                  f"{saved} постов → {a.out}; прогон продолжается")
+            return 0
+        print("::error::Новых постов не собрано и сохранённых для этого человека нет "
+              "— посмотрите диагностику выше")
         return 2
 
     # слияние с уже лежащим файлом: облако КОПИТ посты, а не перезаписывает их

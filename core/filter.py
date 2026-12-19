@@ -249,9 +249,13 @@ def _assign_topics_llm(llm: BaseLLM, scores: dict, by_id: dict, cfg: dict) -> se
     """
     fcfg = cfg.get("filter", {})
     threshold = float(fcfg.get("threshold", 6.0))
+    # reassign_topics (конфиг): темы из кэша тоже перепроверяются свежим
+    # рубрикатором — иначе улучшения промпта не доходят до старых оценок.
+    # Дёшево:1 вызов LLM на30 фрагментов (~5 вызовов на прогон).
     targets = [s for s in scores.values()
                if getattr(s, "engine", "") != "skip"
-               and not str(getattr(s, "engine", "")).startswith("cache")
+               and (fcfg.get("reassign_topics", True)
+                    or not str(getattr(s, "engine", "")).startswith("cache"))
                and s.id in by_id and s.score >= threshold]
     if not targets:
         return set()
