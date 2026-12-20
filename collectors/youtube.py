@@ -24,7 +24,8 @@ YTDLP = shutil.which("yt-dlp") or shutil.which("yt_dlp") or "yt-dlp"
 
 
 def _run(args: list[str], timeout: int = 600) -> subprocess.CompletedProcess:
-    return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    return subprocess.run(args, capture_output=True, text=True, timeout=timeout,
+                          encoding="utf-8", errors="replace")
 
 
 def _cookies_args(cfg: dict) -> list[str]:

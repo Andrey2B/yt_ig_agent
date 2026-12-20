@@ -22,7 +22,8 @@ ROOT = M.ROOT
 
 
 def _git(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True, text=True)
+    return subprocess.run(["git", "-C", str(ROOT), *args], capture_output=True,
+                          text=True, encoding="utf-8", errors="replace")
 
 
 def push_file(path: Path, person: str) -> bool:
