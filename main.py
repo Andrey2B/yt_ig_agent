@@ -65,6 +65,8 @@ def main() -> int:
     ap.add_argument("--ig-url", help="Ссылка на Instagram-профиль")
     ap.add_argument("--yt", help="Поисковый запрос YouTube (переопределяет --query)")
     ap.add_argument("--yt-url", help="Ссылка на конкретное видео/канал YouTube")
+    ap.add_argument("--import-yt", dest="import_yt",
+                    help="Файл YouTube, собранный локально (collect_yt.py). Если подходит — поиск YouTube пропускается")
     ap.add_argument("--import-ig", dest="import_ig",
                     help="Файл с постами Instagram вручную: строки «ссылка<TAB>текст» или просто текст")
     ap.add_argument("--yt-file", dest="yt_file", help="Файл с транскриптом видео (в паре с --yt-url)")
@@ -102,10 +104,21 @@ def main() -> int:
     else:
         yt_items: list = []
         if not args.no_yt:
-            print(f"▶ YouTube: сбор по запросу «{full_query}»")
-            manual_t = Path(args.yt_file).read_text(encoding="utf-8") if args.yt_file else None
-            yt_items, yt_frags = yt_mod.collect_youtube(
-                person, full_query, cfg, url=args.yt_url, manual_transcript=manual_t)
+            yt_loaded = False
+            if args.import_yt:
+                from agent.collectors.yt_import import load_yt_file
+                li, lf, note, ok = load_yt_file(args.import_yt, person)
+                if ok:
+                    yt_items, yt_frags = li, lf
+                    yt_loaded = True
+                    print(f"▶ YouTube: локальный сбор из {args.import_yt} ({note}) — поиск пропущен")
+                elif Path(args.import_yt).exists():
+                    print(f"  ~ {args.import_yt}: {note} — собираю YouTube обычным путём")
+            if not yt_loaded:
+                print(f"▶ YouTube: сбор по запросу «{full_query}»")
+                manual_t = Path(args.yt_file).read_text(encoding="utf-8") if args.yt_file else None
+                yt_items, yt_frags = yt_mod.collect_youtube(
+                    person, full_query, cfg, url=args.yt_url, manual_transcript=manual_t)
             parts.extend(yt_frags)
             profiles["youtube"] = {
                 "videos": len(yt_items),
