@@ -3,7 +3,8 @@ name: dossier
 # Прогон в облаке: посты Instagram + YouTube + LLM-оценка → data/out/<slug>/.
 #
 # Запуски:
-#   • schedule — ежедневно в05:00 UTC (08:00 МСК): обход списка из data/people.yaml;
+#   • schedule — ежедневно в05:00 UTC (08:00 МСК): сначала сбор Instagram
+#     в общий data/ig_posts.txt (для бата), затем обход списка из data/people.yaml;
 #     уже оценённые фрагменты берутся из кэша (data/cache/scores.json), LLM
 #     оценивает только новые (кэш живёт cache_days=30 дней).
 #   • вручную (вкладка Actions / Запуск.bat): поле «name» — один человек
@@ -104,6 +105,13 @@ jobs:
             echo "Секрета YT_COOKIES НЕТ — создай его: Settings - Secrets - New secret,"
             echo "имя YT_COOKIES, значение = содержимое cookies.txt из браузера (см. README)."
           fi
+
+      - name: Сбор Instagram (общий файл для бата)
+        continue-on-error: true   # пустые движки не должны ронять прогон
+        run: >-
+          python collect_ig.py
+          --name "${{ github.event.inputs.name || 'Илья Варламов' }}"
+          --out data/ig_posts.txt
 
       - name: Кого обходить (ручной ввод или data/people.yaml)
         id: people
