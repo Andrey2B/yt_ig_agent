@@ -123,7 +123,7 @@ jobs:
           from core.utils import slugify
           manual = (os.environ.get("MANUAL_NAME") or "").strip()
           if manual:
-              items = [{"name": manual, "slug": "last"}]   # ручной прогон → data/out/last
+              items = [{"name": manual, "slug": "last", "yt_slug": slugify(manual)}]   # ручной прогон → data/out/last
           else:
               try:
                   data = yaml.safe_load(open("data/people.yaml", encoding="utf-8")) or {}
@@ -134,7 +134,7 @@ jobs:
               for p in data.get("people") or []:
                   name = (p.get("name") if isinstance(p, dict) else str(p) or "").strip()
                   if name:
-                      items.append({"name": name, "slug": slugify(name),
+                      items.append({"name": name, "slug": slugify(name), "yt_slug": slugify(name),
                                     "ig": (p.get("ig") if isinstance(p, dict) else "") or ""})
               if not items:
                   print("::error::data/people.yaml пуст и имя в поле не задано")
@@ -185,6 +185,9 @@ jobs:
               else:
                   margs += ["--no-ig"]
                   print("~ IG-файл не появился — пропускаем Instagram")
+              yt_file = f"data/yt/{p.get('yt_slug') or slug}.json"   # локальный сбор YouTube
+              if os.path.exists(yt_file):
+                  margs += ["--import-yt", yt_file]
               r = subprocess.run(margs)
               if r.returncode != 0:
                   failed.append(name)
