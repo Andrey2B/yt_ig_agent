@@ -13,6 +13,7 @@ import argparse
 import datetime as dt
 import json
 import subprocess
+import sys
 from dataclasses import asdict
 from pathlib import Path
 
@@ -40,7 +41,9 @@ def push_file(path: Path, person: str) -> bool:
         if _git("push").returncode == 0:
             print("✔ запушено в GitHub")
             return True
-        _git("pull", "--rebase", "--autostash", "origin", "main")
+        if _git("pull", "--rebase", "--autostash", "origin", "main").returncode != 0:
+            # конфликт (например, одновременный облачный прогон) — решаем кэш/посты сами
+            subprocess.run([sys.executable, str(ROOT / "git_resolve.py")], cwd=str(ROOT))
     print("✖ push не прошёл после 3 попыток — проверьте git и права доступа")
     return False
 

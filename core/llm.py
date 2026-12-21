@@ -172,6 +172,7 @@ class GigaChatLLM(BaseLLM):
             json={"model": self.model, "messages": messages,
                   "temperature": temperature, "max_tokens": max_tokens},
             timeout=self.timeout,
+            verify=False,  # цепочка НУЦ Минцифры — как и у запроса токена
         )
         r.raise_for_status()
         return r.json()["choices"][0]["message"]["content"]

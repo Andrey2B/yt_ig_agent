@@ -2,6 +2,7 @@
 """Выбор LLM для облачного прогона (GitHub Actions) → правка config.yaml.
 
 Приоритет:
+  00. GIGACHAT_AUTH_KEY    — секрет репозитория; GigaChat-2-Pro (бесплатно, 40 млн токенов), приоритет
   0. GROQ_API_KEY         — секрет репозитория; бесплатный Groq, самый быстрый
      (с14.12.2026:10-30 запросов/мин,100-1000/день,8K токенов/мин — на прогон
      ~5 запросов хватает с огромным запасом); ключ: console.groq.com → API Keys
@@ -38,6 +39,34 @@ def _block(base_url: str, model: str, env: str, extra: dict | None = None) -> di
     if extra:
         block.update(extra)
     return block
+
+
+def _probe_gigachat(auth_key: str) -> tuple[bool, str]:
+    """Токен + один пробный запрос к GigaChat-2-Pro (max_tokens=1)."""
+    import uuid
+    import requests
+    import urllib3
+    urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+    try:
+        r = requests.post(
+            "https://ngw.devices.sberbank.ru:9443/api/v2/oauth",
+            headers={"Authorization": f"Basic {auth_key}", "RqUID": uuid.uuid4().hex,
+                     "Content-Type": "application/x-www-form-urlencoded"},
+            data={"scope": "GIGACHAT_API_PERS"}, timeout=30, verify=False)
+        if r.status_code != 200:
+            return False, f"токен: HTTP {r.status_code}"
+        token = r.json()["access_token"]
+        r2 = requests.post(
+            "https://api.giga.chat/v1/chat/completions",
+            headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+            json={"model": "GigaChat-2-Pro", "messages": [{"role": "user", "content": "1"}],
+                  "max_tokens": 1, "temperature": 0},
+            timeout=30, verify=False)
+        if r2.status_code != 200:
+            return False, f"запрос: HTTP {r2.status_code}"
+        return True, "ok"
+    except Exception as e:  # noqa: BLE001
+        return False, str(e)[:80]
 
 
 def _probe(block: dict, timeout: int = 25) -> tuple[bool, str]:
@@ -127,6 +156,23 @@ def main() -> int:
             extra={"extra_params": {"thinking": {"type": "disabled"}}})))
     # GitHub Models УДАЛЁН: полностью закрыт30.07.2026 (changelog github.blog),
     # эндпоинт отвечает заглушкой «OK». Резерв — только секреты выше.
+
+    gc_key = os.environ.get("GIGACHAT_AUTH_KEY", "").strip()
+    if gc_key:
+        ok, why = _probe_gigachat(gc_key)
+        if ok:
+            llm["provider"] = "gigachat"
+            llm["gigachat"] = {
+                "auth_url": "https://ngw.devices.sberbank.ru:9443/api/v2/oauth",
+                "api_url": "https://api.giga.chat/v1/chat/completions",
+                "model": "GigaChat-2-Pro",
+            }
+            llm.pop("fallbacks", None)   # резерв — только для OpenAI-совместимых блоков
+            print("LLM: GigaChat-2-Pro — проверена, отвечает")
+            CFG.write_text(yaml.safe_dump(cfg, allow_unicode=True, sort_keys=False),
+                           encoding="utf-8")
+            return 0
+        print(f"  ~ GigaChat не прошла проверку ({why}) — пробую другие провайдеры")
 
     import time as _time
     for idx, (name, block) in enumerate(candidates):
