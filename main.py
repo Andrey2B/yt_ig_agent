@@ -105,6 +105,7 @@ def main() -> int:
         yt_items: list = []
         if not args.no_yt:
             yt_loaded = False
+            yt_frags: list = []
             if args.import_yt:
                 from agent.collectors.yt_import import load_yt_file
                 li, lf, note, ok = load_yt_file(args.import_yt, person)
@@ -113,8 +114,11 @@ def main() -> int:
                     yt_loaded = True
                     print(f"▶ YouTube: локальный сбор из {args.import_yt} ({note}) — поиск пропущен")
                 elif Path(args.import_yt).exists():
-                    print(f"  ~ {args.import_yt}: {note} — собираю YouTube обычным путём")
-            if not yt_loaded:
+                    print(f"  ~ {args.import_yt}: {note} — YouTube для этого человека пропущен")
+            if not yt_loaded and args.import_yt:
+                # облако YouTube не ищет: видео готовит локальный collect_yt.py
+                print("▶ YouTube: локального файла для этого человека нет — YouTube пропущен")
+            elif not yt_loaded:
                 print(f"▶ YouTube: сбор по запросу «{full_query}»")
                 manual_t = Path(args.yt_file).read_text(encoding="utf-8") if args.yt_file else None
                 yt_items, yt_frags = yt_mod.collect_youtube(

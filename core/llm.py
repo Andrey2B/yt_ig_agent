@@ -165,17 +165,33 @@ class GigaChatLLM(BaseLLM):
         return self._token
 
     def chat(self, messages, temperature=0.1, max_tokens=1200) -> str:
-        r = requests.post(
-            self.api_url,
-            headers={"Authorization": f"Bearer {self._get_token()}",
-                     "Content-Type": "application/json"},
-            json={"model": self.model, "messages": messages,
-                  "temperature": temperature, "max_tokens": max_tokens},
-            timeout=self.timeout,
-            verify=False,  # цепочка НУЦ Минцифры — как и у запроса токена
-        )
-        r.raise_for_status()
-        return r.json()["choices"][0]["message"]["content"]
+        """Один поток у физлиц: при 429/5xx ждём и повторяем, при 401 — новый токен."""
+        delays = [20, 40, 60, 90, 120]          # ожидание перед повтором, с
+        last = ""
+        for attempt in range(len(delays) + 1):
+            try:
+                r = requests.post(
+                    self.api_url,
+                    headers={"Authorization": f"Bearer {self._get_token()}",
+                             "Content-Type": "application/json"},
+                    json={"model": self.model, "messages": messages,
+                          "temperature": temperature, "max_tokens": max_tokens},
+                    timeout=self.timeout,
+                    verify=False,  # цепочка НУЦ Минцифры — как и у запроса токена
+                )
+            except requests.RequestException as e:
+                last = f"сеть: {str(e)[:120]}"
+            else:
+                if r.status_code == 200:
+                    return r.json()["choices"][0]["message"]["content"]
+                last = f"HTTP {r.status_code}: {r.text[:160]}"
+                if r.status_code == 401:
+                    self._token = ""            # токен живёт ~30 мин — берём новый
+                elif r.status_code not in (429, 500, 502, 503, 504):
+                    raise LLMError(f"GigaChat отклонила запрос ({last})")
+            if attempt < len(delays):
+                time.sleep(delays[attempt])
+        raise LLMError(f"GigaChat: повторы исчерпаны ({last})")
 
 
 class OpenAICompatLLM(BaseLLM):

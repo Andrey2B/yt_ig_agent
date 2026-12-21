@@ -22,7 +22,7 @@ youtube:
   - www.youtube.com
   - youtube-nocookie.com
 llm:
-  provider: openai_compatible
+  provider: gigachat
   gigachat:                     # GIGACHAT_AUTH_KEY в env; модель — 40 млн бесплатных токенов
     auth_url: https://ngw.devices.sberbank.ru:9443/api/v2/oauth
     api_url: https://api.giga.chat/v1/chat/completions
