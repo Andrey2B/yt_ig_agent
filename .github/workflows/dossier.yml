@@ -10,7 +10,7 @@ name: dossier
 #   • вручную (вкладка Actions / Запуск.bat): поле «name» — один человек
 #     (пишет в data/out/last), пустое имя — весь список из data/people.yaml.
 #
-# LLM выбирается автоматически (см. cloud_config.py): GROQ_API_KEY →
+# LLM выбирается автоматически (см. cloud_config.py): GIGACHAT_AUTH_KEY → GROQ_API_KEY →
 # NVIDIA_API_KEY → AGENTROUTER_API_KEY → ZAI_API_KEY → правила.
 
 on:
@@ -72,6 +72,7 @@ jobs:
       - name: Выбор LLM (пишет config.yaml)
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GIGACHAT_AUTH_KEY: ${{ secrets.GIGACHAT_AUTH_KEY }}
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
           AGENTROUTER_API_KEY: ${{ secrets.AGENTROUTER_API_KEY }}
@@ -152,6 +153,7 @@ jobs:
           PEOPLE: ${{ steps.people.outputs.people }}
           MANUAL_IG: ${{ github.event.inputs.ig || '' }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          GIGACHAT_AUTH_KEY: ${{ secrets.GIGACHAT_AUTH_KEY }}
           NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
           ZAI_API_KEY: ${{ secrets.ZAI_API_KEY }}
           AGENTROUTER_API_KEY: ${{ secrets.AGENTROUTER_API_KEY }}
@@ -209,7 +211,9 @@ jobs:
             for i in 1 2 3; do
               git push && break
               echo "push отклонён, пробую подтянуть изменения ($i)"
-              git pull --rebase --autostash origin main && sleep 3
+              # конфликт кэша/постов (два прогона одновременно) — решаем сами, не застреваем
+              git pull --rebase --autostash origin main || python git_resolve.py
+              sleep 3
             done
           fi
 
