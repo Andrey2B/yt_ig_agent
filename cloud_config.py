@@ -41,20 +41,48 @@ def _block(base_url: str, model: str, env: str, extra: dict | None = None) -> di
     return block
 
 
+def _gc_key_hint(raw: str) -> tuple[str, str]:
+    """Нормализует ключ и подсказывает, если вставлено не то.
+
+    Нужна строка «ключ авторизации» из кабинета GigaChat (base64). Частые ошибки:
+    вставили client_id:client_secret, добавили слово Basic, перенос строки или кавычки.
+    """
+    import base64, re
+    key = (raw or "").strip().strip('"').strip("'").strip()
+    if key.lower().startswith("basic "):
+        key = key[6:].strip()
+    if re.search(r"\s", key):
+        return key, "в ключе есть пробелы или переносы строки — вставьте ключ без них"
+    if ":" in key:
+        return key, "ключ похож на client_id:client_secret — нужна готовая строка «ключ авторизации» (base64)"
+    try:
+        base64.b64decode(key, validate=True)
+    except Exception:  # noqa: BLE001
+        return key, "ключ не похож на base64 — проверьте, что скопирован ключ авторизации целиком"
+    return key, ""
+
+
 def _probe_gigachat(auth_key: str) -> tuple[bool, str]:
-    """Токен + один пробный запрос к GigaChat-2-Pro (max_tokens=1)."""
+    """Токен + один пробный запрос к GigaChat-2-Pro (max_tokens=1).
+
+    Возвращает (ok, причина). Причина содержит код ответа и кусок текста ответа Сбера —
+    по нему видно, что именно исправить.
+    """
     import uuid
     import requests
     import urllib3
     urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
+    key, hint = _gc_key_hint(auth_key)
+    if hint:
+        return False, hint
     try:
         r = requests.post(
             "https://ngw.devices.sberbank.ru:9443/api/v2/oauth",
-            headers={"Authorization": f"Basic {auth_key}", "RqUID": uuid.uuid4().hex,
+            headers={"Authorization": f"Basic {key}", "RqUID": uuid.uuid4().hex,
                      "Content-Type": "application/x-www-form-urlencoded"},
             data={"scope": "GIGACHAT_API_PERS"}, timeout=30, verify=False)
         if r.status_code != 200:
-            return False, f"токен: HTTP {r.status_code}"
+            return False, f"токен: HTTP {r.status_code} {r.text[:120]!r}"
         token = r.json()["access_token"]
         r2 = requests.post(
             "https://api.giga.chat/v1/chat/completions",
@@ -63,10 +91,10 @@ def _probe_gigachat(auth_key: str) -> tuple[bool, str]:
                   "max_tokens": 1, "temperature": 0},
             timeout=30, verify=False)
         if r2.status_code != 200:
-            return False, f"запрос: HTTP {r2.status_code}"
+            return False, f"запрос к модели: HTTP {r2.status_code} {r2.text[:120]!r}"
         return True, "ok"
     except Exception as e:  # noqa: BLE001
-        return False, str(e)[:80]
+        return False, f"сеть: {type(e).__name__}: {str(e)[:100]}"
 
 
 def _probe(block: dict, timeout: int = 25) -> tuple[bool, str]:
