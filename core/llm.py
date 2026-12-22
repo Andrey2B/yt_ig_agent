@@ -152,15 +152,24 @@ class GigaChatLLM(BaseLLM):
         import uuid
         if self._token and time.time() - self._token_ts < 1500:
             return self._token
-        r = requests.post(
-            self.auth_url,
-            headers={"Authorization": f"Basic {self.auth_key}",
-                     "RqUID": str(uuid.uuid4()),
-                     "Accept": "application/json",
-                     "Content-Type": "application/x-www-form-urlencoded"},
-            data={"scope": "GIGACHAT_API_PERS"},
-            timeout=30, verify=False,  # у Сбера цепочка сертификатов НУЦ Минцифры
-        )
+        r = None
+        for attempt in range(3):          # Сбер с серверов GitHub отвечает нестабильно
+            try:
+                r = requests.post(
+                    self.auth_url,
+                    headers={"Authorization": f"Basic {self.auth_key}",
+                             "RqUID": str(uuid.uuid4()),
+                             "Accept": "application/json",
+                             "Content-Type": "application/x-www-form-urlencoded"},
+                    data={"scope": "GIGACHAT_API_PERS"},
+                    timeout=60, verify=False,  # у Сбера цепочка сертификатов НУЦ Минцифры
+                )
+                break
+            except requests.Timeout:
+                if attempt == 2:
+                    raise
+                time.sleep(5)
+
         r.raise_for_status()
         self._token, self._token_ts = r.json()["access_token"], time.time()
         return self._token

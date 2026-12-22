@@ -76,12 +76,23 @@ def _probe_gigachat(auth_key: str) -> tuple[bool, str]:
     if hint:
         return False, hint
     try:
-        r = requests.post(
-            "https://ngw.devices.sberbank.ru:9443/api/v2/oauth",
-            headers={"Authorization": f"Basic {key}", "RqUID": str(uuid.uuid4()),
-                     "Content-Type": "application/x-www-form-urlencoded",
-                     "Accept": "application/json"},
-            data={"scope": "GIGACHAT_API_PERS"}, timeout=30, verify=False)
+        # сервер Сбера с серверов GitHub отвечает нестабильно: до 3 попыток, по 60 с
+        r = None
+        for attempt in range(3):
+            try:
+                r = requests.post(
+                    "https://ngw.devices.sberbank.ru:9443/api/v2/oauth",
+                    headers={"Authorization": f"Basic {key}", "RqUID": str(uuid.uuid4()),
+                             "Content-Type": "application/x-www-form-urlencoded",
+                             "Accept": "application/json"},
+                    data={"scope": "GIGACHAT_API_PERS"}, timeout=60, verify=False)
+                break
+            except requests.Timeout as e:
+                last_timeout = e
+                if attempt == 2:
+                    raise
+                import time as _t
+                _t.sleep(5)
         if r.status_code != 200:
             return False, f"токен: HTTP {r.status_code} {r.text[:120]!r}"
         token = r.json()["access_token"]
