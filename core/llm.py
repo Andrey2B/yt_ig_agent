@@ -155,7 +155,8 @@ class GigaChatLLM(BaseLLM):
         r = requests.post(
             self.auth_url,
             headers={"Authorization": f"Basic {self.auth_key}",
-                     "RqUID": uuid.uuid4().hex,
+                     "RqUID": str(uuid.uuid4()),
+                     "Accept": "application/json",
                      "Content-Type": "application/x-www-form-urlencoded"},
             data={"scope": "GIGACHAT_API_PERS"},
             timeout=30, verify=False,  # у Сбера цепочка сертификатов НУЦ Минцифры

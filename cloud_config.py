@@ -78,8 +78,9 @@ def _probe_gigachat(auth_key: str) -> tuple[bool, str]:
     try:
         r = requests.post(
             "https://ngw.devices.sberbank.ru:9443/api/v2/oauth",
-            headers={"Authorization": f"Basic {key}", "RqUID": uuid.uuid4().hex,
-                     "Content-Type": "application/x-www-form-urlencoded"},
+            headers={"Authorization": f"Basic {key}", "RqUID": str(uuid.uuid4()),
+                     "Content-Type": "application/x-www-form-urlencoded",
+                     "Accept": "application/json"},
             data={"scope": "GIGACHAT_API_PERS"}, timeout=30, verify=False)
         if r.status_code != 200:
             return False, f"токен: HTTP {r.status_code} {r.text[:120]!r}"
