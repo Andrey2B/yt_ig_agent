@@ -1,8 +1,8 @@
 {
   "person": "Илья Варламов",
   "query": "Илья Варламов интервью",
-  "date": "2026-12-28",
-  "engine": "rules-fallback (LLM не дала пригодного ответа: LLM вернула не-JSON: 'К сожалению, иногда генеративные языковые модели могут создавать некорректные ответы, основанные на открытых источника)",
+  "date": "2026-12-29",
+  "engine": "rules-fallback (LLM не дала пригодного ответа: LLM вернула не-JSON: 'Как и любая языковая модель, GigaChat не обладает собственным мнением и не транслирует мнение своих разработчиков. Отв)",
   "threshold": 6.0,
   "profiles": {
     "youtube": {
@@ -98,15 +98,15 @@
     },
     "instagram": {
       "username": "import",
-      "posts_count": 74,
+      "posts_count": 73,
       "full_name": "Илья Варламов",
       "url": ""
     }
   },
   "stats": {
-    "fragments_total": 710,
+    "fragments_total": 709,
     "relevant": 446,
-    "noise": 264,
+    "noise": 263,
     "avg_score_relevant": 7.66
   },
   "items": [
